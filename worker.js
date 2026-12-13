@@ -7,11 +7,15 @@ export default {
     if (req.method === 'OPTIONS')
       return new Response(null, { headers: { ...cors, 'Access-Control-Allow-Headers': '*' } });
     if (!t || !/^https?:\/\//i.test(t)) return new Response('missing u', { status: 400, headers: cors });
-    const r = await fetch(t, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    const hdr = { 'User-Agent': u.searchParams.get('ua') || 'Mozilla/5.0' };
+    const ref = u.searchParams.get('r');
+    if (ref) hdr['Referer'] = ref;
+    const r = await fetch(t, { headers: hdr });
     const ct = r.headers.get('content-type') || '';
     if (t.includes('.m3u8') || ct.includes('mpegurl')) {
       const base = new URL(t), self = u.origin + u.pathname;
-      const rw = x => self + '?u=' + encodeURIComponent(new URL(x, base).href);
+      const extra = (ref ? '&r=' + encodeURIComponent(ref) : '') + (u.searchParams.get('ua') ? '&ua=' + encodeURIComponent(u.searchParams.get('ua')) : '');
+      const rw = x => self + '?u=' + encodeURIComponent(new URL(x, base).href) + extra;
       const txt = (await r.text()).split('\n').map(l => {
         l = l.trim();
         if (!l) return l;

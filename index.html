@@ -80,7 +80,11 @@ function parseM3U(t){
       m={name:(l.split(/,(.*)$/)[1]||'').trim(),
          logo:(l.match(/tvg-logo="([^"]*)"/)||[])[1]||'',
          group:(l.match(/group-title="([^"]*)"/)||[])[1]||''};
-    }else if(l.startsWith('#EXTVLCOPT')||l.startsWith('#')){/* skip */}
+    }else if(l.startsWith('#EXTVLCOPT:')){
+      const o=l.slice(11), i=o.indexOf('=');
+      if(m&&i>0){const k=o.slice(0,i).toLowerCase(),v=o.slice(i+1).trim();
+        if(k==='http-referrer'||k==='http-referer')m.ref=v; else if(k==='http-user-agent')m.ua=v;}
+    }else if(l.startsWith('#')){/* skip */}
     else if(l.trim()&&m){m.url=l.trim();out.push(m);m=null}
   }
   return out;
@@ -113,12 +117,12 @@ function render(){
 const esc=s=>s.replace(/[&<>"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]));
 
 const PROXY=(ls('proxy','')||'').replace(/\/+$/,'');
-const wrap=u=>PROXY?PROXY+'/?u='+encodeURIComponent(u):u;
+const wrap=c=>PROXY?PROXY+'/?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):''):c.url;
 function why(c,d){
   if(!PROXY&&location.protocol==='https:'&&c.url.startsWith('http:'))
     return 'لینک این استریم http است و مرورگر روی سایت https اجازه‌ی پخشش را نمی‌دهد (mixed content). با پراکسی (پایین) حل می‌شود.';
   const code=d&&d.response&&d.response.code;
-  if(code===403||code===451) return 'سرور استریم دسترسی را رد کرد (احتمالاً محدودیت جغرافیایی).';
+  if(code===403||code===451) return 'سرور استریم دسترسی را رد کرد (۴۰۳): محدودیت جغرافیایی یا فقط برای اپ/سایت خودش باز است. با VLC امتحان کن.';
   if(code===404||code===410) return 'این لینک دیگر وجود ندارد (استریم مرده).';
   if(code===0||d&&/ManifestLoadError|LevelLoadError|FragLoadError/i.test(d.details||''))
     return 'مرورگر اجازه‌ی دریافت این استریم را نداد (معمولاً CORS: سرور استریم فقط برای پخش‌کننده‌های اپ مثل VLC باز است). با پراکسی یا VLC باز می‌شود.';
@@ -132,7 +136,7 @@ function play(c){
   const ok=()=>$('status').textContent='پخش زنده';
   const bad=d=>{$('status').textContent=why(c,d);c.dead=true;render()};
   video.onplaying=ok;
-  const url=wrap(c.url);
+  const url=wrap(c);
   if(c.url.includes('.m3u8')&&window.Hls&&Hls.isSupported()){
     hls=new Hls({lowLatencyMode:true});
     hls.loadSource(url); hls.attachMedia(video);
