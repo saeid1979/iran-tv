@@ -38,6 +38,7 @@
   <select id="src"></select>
   <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
   <button id="addBtn">+ لیست دلخواه (M3U)</button>
+  <span id="pxState" style="font-size:12px;color:var(--mut)"></span>
 </header>
 <main>
   <section class="player">
@@ -116,6 +117,9 @@ function render(){
 }
 const esc=s=>s.replace(/[&<>"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]));
 
+(()=>{const p=new URLSearchParams(location.search).get('proxy');
+  if(p!==null){p?localStorage.setItem('proxy',JSON.stringify(p)):localStorage.removeItem('proxy');
+    history.replaceState(null,'',location.pathname);}})();
 const PROXY=(ls('proxy','')||'').replace(/\/+$/,'');
 const wrap=c=>PROXY?PROXY+'/?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):''):c.url;
 function why(c,d){
@@ -147,6 +151,7 @@ function play(c){
   video.play().catch(()=>{});
   render();
 }
+$('pxState').textContent=PROXY?'🟢 پراکسی فعال':'';
 $('copyBtn').onclick=()=>{if(cur)navigator.clipboard.writeText(cur.url).then(()=>$('status').textContent='لینک کپی شد. در VLC: Media ← Open Network Stream')};
 $('dlBtn').onclick=()=>{
   const m3u='#EXTM3U\n'+channels.map(c=>`#EXTINF:-1 tvg-logo="${c.logo}" group-title="${c.group}",${c.name}\n${c.url}`).join('\n');
