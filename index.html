@@ -96,8 +96,13 @@ async function load(url){
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
   try{
     let txt=null;
+    const isCustom=custom&&url===custom;
     try{const r=await fetch(url); if(!r.ok) throw 0; txt=await r.text()}
-    catch{ if(PROXY){const r=await fetch(wrap({url})); if(!r.ok) throw 0; txt=await r.text()} else throw 0 }
+    catch{
+      try{ if(!PROXY) throw 0; const r=await fetch(wrap({url})); if(!r.ok) throw 0; txt=await r.text() }
+      catch{ const c=isCustom&&localStorage.getItem('customCache'); if(c) txt=c; else throw 0 }
+    }
+    if(isCustom&&txt){try{localStorage.setItem('customCache',txt)}catch{}}
     channels=parseM3U(txt);
   }catch{channels=[];$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">لیست لود نشد. چند دلیل ممکن: آدرس باید خود فایل M3U باشد (نه لینک یک کانال)، سرور آن فایل اجازه‌ی خواندن از مرورگر را نمی‌دهد (CORS)، یا آدرس با http شروع می‌شود. اگر پراکسی محلی (proxy.py) را اجرا کرده باشی، این مشکل حل می‌شود. یا فایل را دانلود کن و با دکمه‌ی «باز کردن فایل M3U از کامپیوتر» باز کن.</div>';return}
   if(!channels.length){$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">فایل خوانده شد ولی کانالی توش پیدا نشد. فایل M3U باید با #EXTM3U شروع شود و هر کانال یک خط #EXTINF و زیرش یک آدرس داشته باشد.</div>';return}
@@ -179,7 +184,7 @@ $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;
 $('favOnly').onclick=()=>{showFav=!showFav;$('favOnly').style.borderColor=showFav?'#fbbf24':'';render()};
 $('addBtn').onclick=()=>{
   const u=prompt('آدرس فایل M3U را وارد کن (خالی = حذف لیست دلخواه):',custom||'');
-  if(u===null)return; if(u){localStorage.setItem('customSrc',JSON.stringify(u.trim()));localStorage.setItem('lastSrc',JSON.stringify(u.trim()))}else{localStorage.removeItem('customSrc');localStorage.removeItem('lastSrc')} location.reload();
+  if(u===null)return; if(u){localStorage.setItem('customSrc',JSON.stringify(u.trim()));localStorage.removeItem('customCache');localStorage.setItem('lastSrc',JSON.stringify(u.trim()))}else{localStorage.removeItem('customSrc');localStorage.removeItem('lastSrc')} location.reload();
 };
 const CATS={animation:'انیمیشن',auto:'خودرو',business:'اقتصاد',classic:'کلاسیک',comedy:'کمدی',cooking:'آشپزی',culture:'فرهنگ',documentary:'مستند',education:'آموزشی',entertainment:'سرگرمی',family:'خانواده',general:'عمومی',kids:'کودک',legislative:'پارلمان',lifestyle:'سبک زندگی',movies:'فیلم',music:'موسیقی',news:'اخبار',outdoor:'طبیعت',public:'عمومی/دولتی',relax:'آرامش',religious:'مذهبی',science:'علمی',series:'سریال',shop:'فروشگاهی',sports:'ورزشی',travel:'سفر',weather:'هواشناسی'};
 const LANGS={fas:'فارسی',eng:'English',spa:'Español',tur:'Türkçe',aze:'Azərbaycanca',ara:'العربية',fra:'Français',deu:'Deutsch',ita:'Italiano',por:'Português',rus:'Русский',kur:'Kurdî',hin:'हिन्दी',zho:'中文',jpn:'日本語',kor:'한국어'};
