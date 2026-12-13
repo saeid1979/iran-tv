@@ -157,14 +157,17 @@ function why(c,d){
   return 'این استریم الان کار نمی‌کند (قطع یا محدودیت).';
 }
 function play(c,direct){
+  if(!direct) c._perr=null;
   cur=c; $('title').textContent=c.name; $('status').textContent='در حال اتصال…';
   $('tools').style.display='flex';
   if(es) subStop();
   if(hls){hls.destroy();hls=null}
   video.removeAttribute('src');
   const ok=()=>$('status').textContent='پخش زنده';
-  const bad=d=>{if(PROXY&&!direct){$('status').textContent='پراکسی جواب نداد، تلاش مستقیم…';return play(c,true)}
-    $('status').textContent=why(c,d);c.dead=true;render()};
+  const bad=d=>{
+    if(PROXY&&!direct){c._perr=(d&&d.response&&d.response.code)||'خطای اتصال';$('status').textContent='پراکسی خطا داد ('+c._perr+')، تلاش مستقیم…';return play(c,true)}
+    $('status').textContent=why(c,d)+(c._perr?'  [نتیجه‌ی پراکسی: '+c._perr+'؛ نتیجه‌ی مستقیم: '+((d&&d.response&&d.response.code)||'CORS/اتصال')+']':'');
+    c.dead=true;render()};
   video.onplaying=ok;
   const url=direct?c.url:wrap(c);
   if(c.url.includes('.m3u8')&&window.Hls&&Hls.isSupported()){
