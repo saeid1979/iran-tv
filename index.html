@@ -42,6 +42,7 @@
   <select id="src"></select>
   <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
   <button id="addBtn">+ لیست دلخواه (M3U)</button>
+  <button id="relayBtn" title="استریم را با ffmpeg روی کامپیوتر خودت می‌گیرد (مثل VLC) و به مرورگر می‌دهد">🎞 حالت VLC (ffmpeg)</button>
   <button id="myAdd">➕ افزودن کانال</button>
   <button id="testBtn" title="با proxy.py از روی کامپیوتر تو تست می‌کند">🔎 تست کانال‌ها</button>
   <button id="okOnly" title="فقط کانال‌هایی که تست شدند و سالم‌اند">✅ فقط سالم‌ها</button>
@@ -164,7 +165,25 @@ function why(c,d){
     return 'مرورگر اجازه‌ی دریافت این استریم را نداد (معمولاً CORS: سرور استریم فقط برای پخش‌کننده‌های اپ مثل VLC باز است). با پراکسی یا VLC باز می‌شود.';
   return 'این استریم الان کار نمی‌کند (قطع یا محدودیت).';
 }
+let relayOn=ls('relay',false);
+async function playRelay(c){
+  cur=c;$('title').textContent=c.name;$('tools').style.display='flex';
+  $('status').textContent='در حال راه‌اندازی رله ffmpeg (مثل VLC)… تا ۳۰ ثانیه';
+  if(es)subStop();
+  if(hls){hls.destroy();hls=null}video.removeAttribute('src');render();
+  let j;
+  try{
+    j=await (await fetch(PROXY+'/relay/start?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):''))).json();
+  }catch{$('status').textContent='رله جواب نداد. proxy.py جدید را اجرا کن (و ffmpeg نصب باشد).';return}
+  if(cur!==c)return;
+  if(!j.ok){$('status').textContent='رله: '+j.reason;c.dead=true;render();return}
+  hls=new Hls();hls.loadSource(j.url);hls.attachMedia(video);
+  video.onplaying=()=>$('status').textContent='پخش زنده (رله ffmpeg)';
+  hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)$('status').textContent='رله ساخته شد ولی پخش در مرورگر شکست خورد ('+d.details+')'});
+  video.play().catch(()=>{});
+}
 function play(c,direct){
+  if(relayOn&&PROXY&&!direct){return playRelay(c)}
   if(!direct) c._perr=null;
   cur=c; $('title').textContent=c.name; $('status').textContent='در حال اتصال…';
   $('tools').style.display='flex';
@@ -239,6 +258,14 @@ async function testAll(){
   $('count').textContent=channels.length+' کانال — سالم: '+channels.filter(c=>c.ok).length;
 }
 $('testBtn').onclick=testAll;
+$('relayBtn').style.borderColor=relayOn?'#22c55e':'';
+$('relayBtn').onclick=()=>{
+  if(!PROXY){alert('این حالت به proxy.py نیاز دارد. صفحه را با ?proxy=http://localhost:8787 باز کن.');return}
+  relayOn=!relayOn;localStorage.setItem('relay',JSON.stringify(relayOn));
+  $('relayBtn').style.borderColor=relayOn?'#22c55e':'';
+  $('relayBtn').textContent=relayOn?'🎞 حالت VLC (روشن)':'🎞 حالت VLC (ffmpeg)';
+  if(cur)play(cur)};
+if(relayOn)$('relayBtn').textContent='🎞 حالت VLC (روشن)';
 $('myAdd').onclick=()=>{
   const url=(prompt('آدرس استریم (معمولاً با .m3u8 تمام می‌شود):','')||'').trim();
   if(!/^https?:\/\//i.test(url))return;

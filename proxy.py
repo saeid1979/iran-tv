@@ -55,6 +55,77 @@ def check_stream(t, hdr):
         return {'ok': False, 'reason': 'خطای اتصال'}
 
 
+# ---------- رله‌ی ffmpeg: استریم را مثل VLC می‌گیرد و به شکل HLS سازگار با مرورگر می‌دهد ----------
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+
+RELAY = {'proc': None, 'dir': None, 'id': 0, 'err': []}
+RELAY_LOCK = threading.Lock()
+
+
+def relay_stop():
+    with RELAY_LOCK:
+        p, d = RELAY['proc'], RELAY['dir']
+        RELAY['proc'] = None
+        RELAY['dir'] = None
+    if p:
+        try:
+            p.kill()
+        except Exception:
+            pass
+    if d:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def relay_start(url, ref, ua, port):
+    relay_stop()
+    d = tempfile.mkdtemp(prefix='irantv_')
+    cmd = ['ffmpeg', '-loglevel', 'error', '-nostdin']
+    if ua:
+        cmd += ['-user_agent', ua]
+    if ref:
+        cmd += ['-headers', 'Referer: %s\r\n' % ref]
+    cmd += ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
+            '-i', url, '-map', '0:v:0?', '-map', '0:a:0?',
+            '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k',
+            '-f', 'hls', '-hls_time', '4', '-hls_list_size', '6',
+            '-hls_flags', 'delete_segments+omit_endlist+independent_segments',
+            '-hls_segment_filename', os.path.join(d, 'seg%d.ts'),
+            os.path.join(d, 'index.m3u8')]
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except FileNotFoundError:
+        shutil.rmtree(d, ignore_errors=True)
+        return {'ok': False, 'reason': 'ffmpeg پیدا نشد. نصبش کن (ffmpeg -version).'}
+    err = []
+
+    def drain():
+        for line in proc.stderr:
+            err.append(line.decode('utf-8', 'replace').strip())
+
+    threading.Thread(target=drain, daemon=True).start()
+    with RELAY_LOCK:
+        RELAY['proc'], RELAY['dir'] = proc, d
+        RELAY['id'] += 1
+        rid = RELAY['id']
+    idx = os.path.join(d, 'index.m3u8')
+    for _ in range(60):  # حداکثر ۳۰ ثانیه صبر
+        if os.path.exists(idx) and os.path.getsize(idx) > 0 and any(
+                f.endswith('.ts') for f in os.listdir(d)):
+            return {'ok': True, 'url': 'http://localhost:%d/relay/%d/index.m3u8' % (port, rid)}
+        if proc.poll() is not None:
+            break
+        time.sleep(0.5)
+    msg = ' | '.join(err[-3:])[:300] or 'ffmpeg نتوانست استریم را باز کند'
+    relay_stop()
+    return {'ok': False, 'reason': msg}
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.0'
 
@@ -75,6 +146,44 @@ class H(BaseHTTPRequestHandler):
         q = urllib.parse.urlparse(self.path)
         p = urllib.parse.parse_qs(q.query)
         t = (p.get('u') or [''])[0]
+        if q.path == '/relay/start':
+            import json as _json
+            t0 = (p.get('u') or [''])[0]
+            if not t0.lower().startswith(('http://', 'https://')):
+                res = {'ok': False, 'reason': 'آدرس نامعتبر'}
+            else:
+                res = relay_start(t0, (p.get('r') or [''])[0], (p.get('ua') or [''])[0], PORT)
+            self.send_response(200)
+            self._cors()
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.end_headers()
+            self.wfile.write(_json.dumps(res, ensure_ascii=False).encode('utf-8'))
+            return
+        if q.path == '/relay/stop':
+            relay_stop()
+            self.send_response(200)
+            self._cors()
+            self.end_headers()
+            self.wfile.write(b'ok')
+            return
+        m = re.match(r'^/relay/(\d+)/([\w.\-]+)$', q.path)
+        if m:
+            d = RELAY['dir']
+            fp = os.path.join(d, m.group(2)) if d and int(m.group(1)) == RELAY['id'] else None
+            if not fp or not os.path.isfile(fp):
+                self.send_response(404)
+                self._cors()
+                self.end_headers()
+                return
+            with open(fp, 'rb') as f:
+                data = f.read()
+            self.send_response(200)
+            self._cors()
+            self.send_header('Content-Type', 'application/vnd.apple.mpegurl' if fp.endswith('.m3u8') else 'video/mp2t')
+            self.send_header('Cache-Control', 'no-cache')
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if q.path == '/check' and t.lower().startswith(('http://', 'https://')):
             import json as _json
             hdr = {'User-Agent': (p.get('ua') or [UA])[0]}
@@ -119,7 +228,6 @@ class H(BaseHTTPRequestHandler):
                     if not s:
                         out.append(line)
                     elif s.startswith('#'):
-                        import re
                         out.append(re.sub(r'URI="([^"]+)"', lambda m: 'URI="%s"' % rw(m.group(1)), s))
                     else:
                         out.append(rw(s))
@@ -156,4 +264,5 @@ if __name__ == '__main__':
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
+        relay_stop()
         sys.exit(0)
