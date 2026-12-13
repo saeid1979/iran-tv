@@ -97,12 +97,13 @@ async function load(url){
   try{
     let txt=null;
     const isCustom=custom&&url===custom;
-    try{const r=await fetch(url); if(!r.ok) throw 0; txt=await r.text()}
-    catch{
-      try{ if(!PROXY) throw 0; const r=await fetch(wrap({url})); if(!r.ok) throw 0; txt=await r.text() }
-      catch{ const c=isCustom&&localStorage.getItem('customCache'); if(c) txt=c; else throw 0 }
+    const cached=isCustom&&localStorage.getItem('customCache');
+    if(cached){ txt=cached }
+    else{
+      try{const r=await fetch(url); if(!r.ok) throw 0; txt=await r.text()}
+      catch{ if(!PROXY) throw 0; const r=await fetch(wrap({url})); if(!r.ok) throw 0; txt=await r.text() }
+      if(isCustom&&txt){try{localStorage.setItem('customCache',txt)}catch{}}
     }
-    if(isCustom&&txt){try{localStorage.setItem('customCache',txt)}catch{}}
     channels=parseM3U(txt);
   }catch{channels=[];$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">لیست لود نشد. چند دلیل ممکن: آدرس باید خود فایل M3U باشد (نه لینک یک کانال)، سرور آن فایل اجازه‌ی خواندن از مرورگر را نمی‌دهد (CORS)، یا آدرس با http شروع می‌شود. اگر پراکسی محلی (proxy.py) را اجرا کرده باشی، این مشکل حل می‌شود. یا فایل را دانلود کن و با دکمه‌ی «باز کردن فایل M3U از کامپیوتر» باز کن.</div>';return}
   if(!channels.length){$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">فایل خوانده شد ولی کانالی توش پیدا نشد. فایل M3U باید با #EXTM3U شروع شود و هر کانال یک خط #EXTINF و زیرش یک آدرس داشته باشد.</div>';return}
@@ -180,7 +181,12 @@ $('proxyBtn').onclick=()=>{
 $('q').oninput=()=>{limit=150;render()};
 $('fileBtn').onclick=()=>$('fileIn').click();
 $('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();r.onload=()=>{channels=parseM3U(String(r.result));limit=150;render()};r.readAsText(f);};
+  const r=new FileReader();r.onload=()=>{const t=String(r.result);
+    try{localStorage.setItem('customCache',t)}catch{}
+    if(!custom){localStorage.setItem('customSrc',JSON.stringify('local-file'));localStorage.setItem('lastSrc',JSON.stringify('local-file'));location.reload();return}
+    localStorage.setItem('lastSrc',JSON.stringify(custom));
+    channels=parseM3U(t);limit=150;render();$('count').textContent=channels.length+' کانال (ذخیره شد)'};
+  r.readAsText(f);};
 $('favOnly').onclick=()=>{showFav=!showFav;$('favOnly').style.borderColor=showFav?'#fbbf24':'';render()};
 $('addBtn').onclick=()=>{
   const u=prompt('آدرس فایل M3U را وارد کن (خالی = حذف لیست دلخواه):',custom||'');
