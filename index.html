@@ -42,6 +42,7 @@
   <select id="src"></select>
   <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
   <button id="addBtn">+ لیست دلخواه (M3U)</button>
+  <button id="myAdd">➕ افزودن کانال</button>
   <button id="testBtn" title="با proxy.py از روی کامپیوتر تو تست می‌کند">🔎 تست کانال‌ها</button>
   <button id="okOnly" title="فقط کانال‌هایی که تست شدند و سالم‌اند">✅ فقط سالم‌ها</button>
   <button id="fileBtn">📁 باز کردن فایل M3U از کامپیوتر</button>
@@ -103,7 +104,10 @@ function parseM3U(t){
   }
   return out;
 }
+let mine=ls('myChannels',[]);
+const saveMine=()=>localStorage.setItem('myChannels',JSON.stringify(mine));
 async function load(url){
+  if(url==='my://'){channels=mine.map(c=>({...c,mine:true}));render();return}
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
   try{
     let txt=null;
@@ -130,7 +134,9 @@ function render(){
     d.className='ch'+(cur&&cur.url===c.url?' on':'')+(c.dead?' dead':'');
     d.innerHTML=`<img loading="lazy" src="${c.logo}" onerror="this.style.visibility='hidden'">
       <div class="n">${esc(c.name)}<small>${esc(c.group)}${c.ok===true?' • ✅ سالم':(c.ok===false&&c.why?' • ❌ '+esc(c.why):'')}</small></div>
-      <button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
+      ${c.mine?'<button class="fav del" title="حذف">✖</button>':''}<button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
+    const del=d.querySelector('.del'); if(del) del.onclick=e=>{e.stopPropagation();
+      if(confirm('این کانال حذف شود؟')){mine=mine.filter(m=>m.url!==c.url);saveMine();load('my://')}};
     d.querySelector('.fav').onclick=e=>{e.stopPropagation();favs.has(c.url)?favs.delete(c.url):favs.add(c.url);
       localStorage.setItem('favs',JSON.stringify([...favs]));render()};
     d.onclick=()=>play(c);
@@ -233,6 +239,13 @@ async function testAll(){
   $('count').textContent=channels.length+' کانال — سالم: '+channels.filter(c=>c.ok).length;
 }
 $('testBtn').onclick=testAll;
+$('myAdd').onclick=()=>{
+  const url=(prompt('آدرس استریم (معمولاً با .m3u8 تمام می‌شود):','')||'').trim();
+  if(!/^https?:\/\//i.test(url))return;
+  const name=(prompt('اسم کانال:','')||'').trim()||url.slice(0,40);
+  mine=mine.filter(m=>m.url!==url);mine.unshift({name,url,logo:'',group:'کانال من'});saveMine();
+  localStorage.setItem('lastSrc',JSON.stringify('my://'));location.reload();
+};
 $('okOnly').onclick=()=>{okOnly=!okOnly;$('okOnly').style.borderColor=okOnly?'#22c55e':'';limit=150;render()};
 $('copyBtn').onclick=()=>{if(cur)navigator.clipboard.writeText(cur.url).then(()=>$('status').textContent='لینک کپی شد. در VLC: Media ← Open Network Stream')};
 $('dlBtn').onclick=()=>{
@@ -268,6 +281,7 @@ async function buildSources(){
     for(const [k,v] of items){const o=document.createElement('option');o.value=v;o.textContent=k;g.appendChild(o)}
     sel.appendChild(g)};
   grp('⭐ پیشنهادها',Object.entries(SOURCES));
+  grp('⭐ کانال‌های من',[['کانال‌های من ('+mine.length+')','my://']]);
   grp('🌍 همه',[['همه‌ی کانال‌های دنیا',BASE+'index.m3u']]);
   grp('📺 Free-TV (کانال‌های رایگان و عمومی)',[['همه‌ی Free-TV',FT+'playlist.m3u8']].concat(FREETV.map(([k,n])=>[n.replace(/_/g,' '),FT+'playlists/playlist_'+k+'.m3u8'])));
   grp('📂 دسته‌بندی‌ها',Object.entries(CATS).map(([k,v])=>[v+' ('+k+')',BASE+'categories/'+k+'.m3u']));
