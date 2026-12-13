@@ -38,6 +38,8 @@
   <select id="src"></select>
   <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
   <button id="addBtn">+ لیست دلخواه (M3U)</button>
+  <button id="fileBtn">📁 باز کردن فایل M3U از کامپیوتر</button>
+  <input type="file" id="fileIn" accept=".m3u,.m3u8,text/plain" style="display:none">
   <span id="count" style="font-size:12px;color:var(--mut)"></span> <span id="pxState" style="font-size:12px;color:var(--mut)"></span>
 </header>
 <main>
@@ -168,6 +170,9 @@ $('proxyBtn').onclick=()=>{
 };
 
 $('q').oninput=()=>{limit=150;render()};
+$('fileBtn').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>{channels=parseM3U(String(r.result));limit=150;render()};r.readAsText(f);};
 $('favOnly').onclick=()=>{showFav=!showFav;$('favOnly').style.borderColor=showFav?'#fbbf24':'';render()};
 $('addBtn').onclick=()=>{
   const u=prompt('آدرس فایل M3U را وارد کن (خالی = حذف لیست دلخواه):',custom||'');
