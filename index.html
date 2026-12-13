@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تلویزیون ایران</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
+<style>
+  :root{--bg:#0f1115;--card:#1a1d24;--line:#2a2e38;--txt:#e8eaee;--mut:#8b919e;--acc:#3b82f6}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:Tahoma,Vazirmatn,system-ui,sans-serif}
+  header{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  h1{font-size:18px;margin:0;margin-inline-end:auto}
+  input,select,button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+  button{cursor:pointer} button:hover{border-color:var(--acc)}
+  main{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:14px;padding:14px;max-width:1400px;margin:auto}
+  @media(max-width:850px){main{grid-template-columns:1fr}}
+  .player{background:#000;border-radius:12px;overflow:hidden;position:sticky;top:8px;align-self:start}
+  video{width:100%;aspect-ratio:16/9;display:block;background:#000}
+  .now{padding:10px 14px;background:var(--card);display:flex;justify-content:space-between;gap:8px;align-items:center}
+  #status{color:var(--mut);font-size:13px}
+  .list{display:grid;gap:8px;max-height:80vh;overflow:auto;align-content:start}
+  .ch{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
+  .ch:hover,.ch.on{border-color:var(--acc)}
+  .ch img{width:40px;height:40px;object-fit:contain;background:#fff1;border-radius:6px}
+  .ch .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ch small{color:var(--mut);display:block}
+  .ch.dead{opacity:.4}
+  .fav{background:none;border:none;font-size:18px;padding:2px 6px;color:var(--mut)}
+  .fav.on{color:#fbbf24}
+  footer{color:var(--mut);font-size:12px;text-align:center;padding:16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📺 تلویزیون ایران</h1>
+  <input id="q" placeholder="جستجوی کانال…">
+  <select id="src"></select>
+  <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
+  <button id="addBtn">+ لیست دلخواه (M3U)</button>
+</header>
+<main>
+  <section class="player">
+    <video id="v" controls autoplay playsinline></video>
+    <div class="now"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
+  </section>
+  <section class="list" id="list"></section>
+</main>
+<footer>این برنامه فقط به استریم‌های عمومی که خود شبکه‌ها منتشر کردن لینک می‌ده و چیزی روی سرور خودش بازپخش نمی‌کنه.</footer>
+
+<script>
+// منابع پیش‌فرض: لیست‌های متن‌باز iptv-org (به‌روز می‌شن)
+const BASE='https://iptv-org.github.io/iptv/';
+const SOURCES={
+  '🇮🇷 ایران':BASE+'countries/ir.m3u',
+  '🗣 همه‌ی کانال‌های فارسی‌زبان':BASE+'languages/fas.m3u',
+  '🇦🇿 آذربایجان':BASE+'countries/az.m3u',
+  '🇹🇷 ترکیه':BASE+'countries/tr.m3u',
+  '🇪🇸 اسپانیا':BASE+'countries/es.m3u',
+  '🇬🇧 بریتانیا':BASE+'countries/uk.m3u',
+  '🇺🇸 آمریکا':BASE+'countries/us.m3u',
+  '🗣 همه‌ی کانال‌های انگلیسی‌زبان':BASE+'languages/eng.m3u',
+  '🌍 همه‌ی کانال‌های دنیا':BASE+'index.m3u',
+};
+const $=id=>document.getElementById(id);
+const video=$('v'); let hls=null, channels=[], cur=null;
+const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+let favs=new Set(ls('favs',[])), showFav=false;
+const custom=ls('customSrc',null); if(custom) SOURCES['لیست دلخواه من']=custom;
+
+function parseM3U(t){
+  const out=[], L=t.split(/\r?\n/); let m=null;
+  for(const l of L){
+    if(l.startsWith('#EXTINF')){
+      m={name:(l.split(/,(.*)$/)[1]||'').trim(),
+         logo:(l.match(/tvg-logo="([^"]*)"/)||[])[1]||'',
+         group:(l.match(/group-title="([^"]*)"/)||[])[1]||''};
+    }else if(l.startsWith('#EXTVLCOPT')||l.startsWith('#')){/* skip */}
+    else if(l.trim()&&m){m.url=l.trim();out.push(m);m=null}
+  }
+  return out;
+}
+async function load(url){
+  $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
+  try{
+    const r=await fetch(url); if(!r.ok) throw 0;
+    channels=parseM3U(await r.text());
+  }catch{channels=[];$('list').innerHTML='<div class="now">لیست لود نشد. اینترنت یا آدرس رو چک کن.</div>';return}
+  render();
+}
+function render(){
+  const q=$('q').value.trim().toLowerCase();
+  const items=channels.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!showFav||favs.has(c.url)));
+  $('list').innerHTML='';
+  if(!items.length){$('list').innerHTML='<div class="now">کانالی پیدا نشد</div>';return}
+  for(const c of items){
+    const d=document.createElement('div');
+    d.className='ch'+(cur&&cur.url===c.url?' on':'')+(c.dead?' dead':'');
+    d.innerHTML=`<img loading="lazy" src="${c.logo}" onerror="this.style.visibility='hidden'">
+      <div class="n">${esc(c.name)}<small>${esc(c.group)}</small></div>
+      <button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
+    d.querySelector('.fav').onclick=e=>{e.stopPropagation();favs.has(c.url)?favs.delete(c.url):favs.add(c.url);
+      localStorage.setItem('favs',JSON.stringify([...favs]));render()};
+    d.onclick=()=>play(c);
+    $('list').appendChild(d);
+  }
+}
+const esc=s=>s.replace(/[&<>"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]));
+
+function play(c){
+  cur=c; $('title').textContent=c.name; $('status').textContent='در حال اتصال…';
+  if(hls){hls.destroy();hls=null}
+  video.removeAttribute('src');
+  const ok=()=>$('status').textContent='پخش زنده';
+  const bad=()=>{$('status').textContent='این استریم الان کار نمی‌کنه (قطع یا محدودیت جغرافیایی)';c.dead=true;render()};
+  video.onplaying=ok;
+  if(c.url.includes('.m3u8')&&window.Hls&&Hls.isSupported()){
+    hls=new Hls({lowLatencyMode:true});
+    hls.loadSource(c.url); hls.attachMedia(video);
+    hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)bad()});
+  }else{
+    video.src=c.url; video.onerror=bad;
+  }
+  video.play().catch(()=>{});
+  render();
+}
+
+$('q').oninput=render;
+$('favOnly').onclick=()=>{showFav=!showFav;$('favOnly').style.borderColor=showFav?'#fbbf24':'';render()};
+$('addBtn').onclick=()=>{
+  const u=prompt('آدرس فایل M3U را وارد کن (خالی = حذف لیست دلخواه):',custom||'');
+  if(u===null)return; u?localStorage.setItem('customSrc',JSON.stringify(u.trim())):localStorage.removeItem('customSrc'); location.reload();
+};
+for(const [k,v] of Object.entries(SOURCES)){const o=document.createElement('option');o.value=v;o.textContent=k;$('src').appendChild(o)}
+$('src').onchange=()=>load($('src').value);
+load($('src').value);
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
