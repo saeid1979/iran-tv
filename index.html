@@ -95,9 +95,11 @@ function parseM3U(t){
 async function load(url){
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
   try{
-    const r=await fetch(url); if(!r.ok) throw 0;
-    channels=parseM3U(await r.text());
-  }catch{channels=[];$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">لیست لود نشد. چند دلیل ممکن: آدرس باید خود فایل M3U باشد (نه لینک یک کانال)، سرور آن فایل اجازه‌ی خواندن از مرورگر را نمی‌دهد (CORS)، یا آدرس با http شروع می‌شود. راه مطمئن: فایل را دانلود کن و با دکمه‌ی «باز کردن فایل M3U از کامپیوتر» باز کن.</div>';return}
+    let txt=null;
+    try{const r=await fetch(url); if(!r.ok) throw 0; txt=await r.text()}
+    catch{ if(PROXY){const r=await fetch(wrap({url})); if(!r.ok) throw 0; txt=await r.text()} else throw 0 }
+    channels=parseM3U(txt);
+  }catch{channels=[];$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">لیست لود نشد. چند دلیل ممکن: آدرس باید خود فایل M3U باشد (نه لینک یک کانال)، سرور آن فایل اجازه‌ی خواندن از مرورگر را نمی‌دهد (CORS)، یا آدرس با http شروع می‌شود. اگر پراکسی محلی (proxy.py) را اجرا کرده باشی، این مشکل حل می‌شود. یا فایل را دانلود کن و با دکمه‌ی «باز کردن فایل M3U از کامپیوتر» باز کن.</div>';return}
   if(!channels.length){$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">فایل خوانده شد ولی کانالی توش پیدا نشد. فایل M3U باید با #EXTM3U شروع شود و هر کانال یک خط #EXTINF و زیرش یک آدرس داشته باشد.</div>';return}
   render();
 }
