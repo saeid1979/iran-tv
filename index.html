@@ -211,7 +211,7 @@ $('vlcBtn').onclick=()=>{if(!cur)return;
 async function testAll(){
   if(testing){testing=false;return}
   if(!PROXY){alert('برای تست باید proxy.py در حال اجرا باشد و صفحه با ?proxy=http://localhost:8787 باز شده باشد.');return}
-  try{const r=await fetch(PROXY+'/check?u=x');if(!r.ok)throw 0}catch{alert('proxy.py جواب نمی‌دهد. اول python proxy.py را اجرا کن (نسخه‌ی جدید).');return}
+  try{const r=await fetch(PROXY+'/check?u='+encodeURIComponent('http://127.0.0.1:1/'));const j=await r.json();if(typeof j.ok!=='boolean')throw 0}catch{alert('proxy.py جواب نمی‌دهد یا نسخه‌ی قدیمی است. فایل proxy.py جدید را از گیت‌هاب دانلود کن، پنجره‌ی قبلی را ببند و دوباره python proxy.py را اجرا کن.');return}
   testing=true;$('testBtn').textContent='⏹ توقف تست';
   const list=channels.filter(c=>c.ok===undefined);
   let i=0,done=0,good=channels.filter(c=>c.ok).length;

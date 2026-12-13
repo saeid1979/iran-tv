@@ -31,7 +31,7 @@ def check_stream(t, hdr):
         cur = t
         body = ''
         for _ in range(4):  # لیست اصلی -> لیست کیفیت -> ...
-            r = _open(cur, hdr)
+            r = _open(cur, hdr, timeout=12)
             body = r.read(300000).decode('utf-8', 'replace')
             if not body.lstrip().startswith('#EXTM3U'):
                 return {'ok': False, 'reason': 'فایل M3U8 معتبر نیست'}
@@ -42,7 +42,7 @@ def check_stream(t, hdr):
             if '#EXT-X-STREAM-INF' in body:
                 cur = nxt
                 continue
-            seg = _open(nxt, hdr, rng='bytes=0-1023')
+            seg = _open(nxt, hdr, timeout=12)
             ct = (seg.headers.get('Content-Type') or '').lower()
             head = seg.read(512)
             if 'text/html' in ct or head.lstrip()[:1] == b'<':
