@@ -42,6 +42,8 @@
   <select id="src"></select>
   <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
   <button id="addBtn">+ لیست دلخواه (M3U)</button>
+  <button id="testBtn" title="با proxy.py از روی کامپیوتر تو تست می‌کند">🔎 تست کانال‌ها</button>
+  <button id="okOnly" title="فقط کانال‌هایی که تست شدند و سالم‌اند">✅ فقط سالم‌ها</button>
   <button id="fileBtn">📁 باز کردن فایل M3U از کامپیوتر</button>
   <input type="file" id="fileIn" accept=".m3u,.m3u8,text/plain" style="display:none">
   <span id="count" style="font-size:12px;color:var(--mut)"></span> <span id="pxState" style="font-size:12px;color:var(--mut)"></span>
@@ -82,7 +84,7 @@ const $=id=>document.getElementById(id);
 let es=null, subTimer=null;
 const video=$('v'); let hls=null, channels=[], cur=null, limit=150;
 const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-let favs=new Set(ls('favs',[])), showFav=false;
+let favs=new Set(ls('favs',[])), showFav=false, okOnly=false, testing=false;
 const custom=ls('customSrc',null); if(custom) SOURCES['لیست دلخواه من']=custom;
 
 function parseM3U(t){
@@ -120,7 +122,7 @@ async function load(url){
 }
 function render(){
   const q=$('q').value.trim().toLowerCase();
-  const items=channels.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!showFav||favs.has(c.url)));
+  const items=channels.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!showFav||favs.has(c.url))&&(!okOnly||c.ok===true));
   $('list').innerHTML='';
   if(!items.length){$('list').innerHTML='<div class="now">کانالی پیدا نشد</div>';return}
   for(const c of items.slice(0,limit)){
@@ -206,6 +208,32 @@ $('vlcBtn').onclick=()=>{if(!cur)return;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([m3u],{type:'audio/x-mpegurl'}));
   a.download=cur.name.replace(/[^\w\-]+/g,'_')+'.m3u';a.click();
   $('status').textContent='فایل دانلود شد؛ روی آن دوبار کلیک کن تا در VLC باز شود (از نوار دانلود مرورگر).'};
+async function testAll(){
+  if(testing){testing=false;return}
+  if(!PROXY){alert('برای تست باید proxy.py در حال اجرا باشد و صفحه با ?proxy=http://localhost:8787 باز شده باشد.');return}
+  try{const r=await fetch(PROXY+'/check?u=x');if(!r.ok)throw 0}catch{alert('proxy.py جواب نمی‌دهد. اول python proxy.py را اجرا کن (نسخه‌ی جدید).');return}
+  testing=true;$('testBtn').textContent='⏹ توقف تست';
+  const list=channels.filter(c=>c.ok===undefined);
+  let i=0,done=0,good=channels.filter(c=>c.ok).length;
+  const worker=async()=>{
+    while(testing&&i<list.length){
+      const c=list[i++];
+      try{
+        const u=PROXY+'/check?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):'');
+        const j=await (await fetch(u)).json();
+        c.ok=!!j.ok; c.why=j.reason; c.dead=!j.ok;
+      }catch{c.ok=false;c.dead=true}
+      done++; if(c.ok)good++;
+      $('count').textContent='تست '+done+'/'+list.length+' — سالم: '+good;
+      if(done%5===0)render();
+    }
+  };
+  await Promise.all(Array.from({length:6},worker));
+  testing=false;$('testBtn').textContent='🔎 تست کانال‌ها';render();
+  $('count').textContent=channels.length+' کانال — سالم: '+channels.filter(c=>c.ok).length;
+}
+$('testBtn').onclick=testAll;
+$('okOnly').onclick=()=>{okOnly=!okOnly;$('okOnly').style.borderColor=okOnly?'#22c55e':'';limit=150;render()};
 $('copyBtn').onclick=()=>{if(cur)navigator.clipboard.writeText(cur.url).then(()=>$('status').textContent='لینک کپی شد. در VLC: Media ← Open Network Stream')};
 $('dlBtn').onclick=()=>{
   const m3u='#EXTM3U\n'+channels.map(c=>`#EXTINF:-1 tvg-logo="${c.logo}" group-title="${c.group}",${c.name}\n${c.url}`).join('\n');
