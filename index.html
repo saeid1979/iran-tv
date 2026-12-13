@@ -129,7 +129,7 @@ function render(){
     const d=document.createElement('div');
     d.className='ch'+(cur&&cur.url===c.url?' on':'')+(c.dead?' dead':'');
     d.innerHTML=`<img loading="lazy" src="${c.logo}" onerror="this.style.visibility='hidden'">
-      <div class="n">${esc(c.name)}<small>${esc(c.group)}</small></div>
+      <div class="n">${esc(c.name)}<small>${esc(c.group)}${c.ok===true?' • ✅ سالم':(c.ok===false&&c.why?' • ❌ '+esc(c.why):'')}</small></div>
       <button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
     d.querySelector('.fav').onclick=e=>{e.stopPropagation();favs.has(c.url)?favs.delete(c.url):favs.add(c.url);
       localStorage.setItem('favs',JSON.stringify([...favs]));render()};
