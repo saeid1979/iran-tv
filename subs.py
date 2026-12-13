@@ -80,12 +80,13 @@ def run_session(url, lang, ref, ua, gen):
             return
 
     # ----- ffmpeg -----
-    cmd = ['ffmpeg', '-loglevel', 'error', '-nostdin']
-    if ua:
-        cmd += ['-user_agent', ua]
+    ua = ua or ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+                '(KHTML, like Gecko) Chrome/124.0 Safari/537.36')
+    cmd = ['ffmpeg', '-loglevel', 'error', '-nostdin', '-user_agent', ua]
     if ref:
         cmd += ['-headers', 'Referer: %s\r\n' % ref]
-    cmd += ['-i', url, '-vn', '-ac', '1', '-ar', str(SR), '-f', 's16le', '-']
+    cmd += ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5',
+            '-i', url, '-vn', '-ac', '1', '-ar', str(SR), '-f', 's16le', '-']
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except FileNotFoundError:
@@ -148,7 +149,7 @@ def run_session(url, lang, ref, ua, gen):
     if alive():
         msg = 'استریم تمام شد یا قطع شد.'
         if err_lines:
-            msg += ' ffmpeg: ' + err_lines[-1][:160]
+            msg += ' ffmpeg: ' + ' | '.join(err_lines[-3:])[:300]
         push('status', msg)
 
 
