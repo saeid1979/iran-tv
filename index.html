@@ -43,6 +43,11 @@
   <section class="player">
     <video id="v" controls autoplay playsinline></video>
     <div class="now"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
+    <div class="now" id="tools" style="display:none;gap:8px;flex-wrap:wrap;justify-content:flex-start">
+      <button id="copyBtn">کپی لینک (برای VLC)</button>
+      <button id="dlBtn">دانلود M3U این لیست</button>
+      <button id="proxyBtn">تنظیم پراکسی</button>
+    </div>
   </section>
   <section class="list" id="list"></section>
 </main>
@@ -107,23 +112,46 @@ function render(){
 }
 const esc=s=>s.replace(/[&<>"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]));
 
+const PROXY=(ls('proxy','')||'').replace(/\/+$/,'');
+const wrap=u=>PROXY?PROXY+'/?u='+encodeURIComponent(u):u;
+function why(c,d){
+  if(!PROXY&&location.protocol==='https:'&&c.url.startsWith('http:'))
+    return 'لینک این استریم http است و مرورگر روی سایت https اجازه‌ی پخشش را نمی‌دهد (mixed content). با پراکسی (پایین) حل می‌شود.';
+  const code=d&&d.response&&d.response.code;
+  if(code===403||code===451) return 'سرور استریم دسترسی را رد کرد (احتمالاً محدودیت جغرافیایی).';
+  if(code===404||code===410) return 'این لینک دیگر وجود ندارد (استریم مرده).';
+  if(code===0||d&&/ManifestLoadError|LevelLoadError|FragLoadError/i.test(d.details||''))
+    return 'مرورگر اجازه‌ی دریافت این استریم را نداد (معمولاً CORS: سرور استریم فقط برای پخش‌کننده‌های اپ مثل VLC باز است). با پراکسی یا VLC باز می‌شود.';
+  return 'این استریم الان کار نمی‌کند (قطع یا محدودیت).';
+}
 function play(c){
   cur=c; $('title').textContent=c.name; $('status').textContent='در حال اتصال…';
+  $('tools').style.display='flex';
   if(hls){hls.destroy();hls=null}
   video.removeAttribute('src');
   const ok=()=>$('status').textContent='پخش زنده';
-  const bad=()=>{$('status').textContent='این استریم الان کار نمی‌کنه (قطع یا محدودیت جغرافیایی)';c.dead=true;render()};
+  const bad=d=>{$('status').textContent=why(c,d);c.dead=true;render()};
   video.onplaying=ok;
+  const url=wrap(c.url);
   if(c.url.includes('.m3u8')&&window.Hls&&Hls.isSupported()){
     hls=new Hls({lowLatencyMode:true});
-    hls.loadSource(c.url); hls.attachMedia(video);
-    hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)bad()});
+    hls.loadSource(url); hls.attachMedia(video);
+    hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)bad(d)});
   }else{
-    video.src=c.url; video.onerror=bad;
+    video.src=url; video.onerror=()=>bad(null);
   }
   video.play().catch(()=>{});
   render();
 }
+$('copyBtn').onclick=()=>{if(cur)navigator.clipboard.writeText(cur.url).then(()=>$('status').textContent='لینک کپی شد. در VLC: Media ← Open Network Stream')};
+$('dlBtn').onclick=()=>{
+  const m3u='#EXTM3U\n'+channels.map(c=>`#EXTINF:-1 tvg-logo="${c.logo}" group-title="${c.group}",${c.name}\n${c.url}`).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([m3u]));a.download='channels.m3u';a.click();
+};
+$('proxyBtn').onclick=()=>{
+  const u=prompt('آدرس پراکسی Cloudflare Worker خودت (خالی = حذف):',PROXY);
+  if(u===null)return; u?localStorage.setItem('proxy',JSON.stringify(u.trim())):localStorage.removeItem('proxy'); location.reload();
+};
 
 $('q').oninput=render;
 $('favOnly').onclick=()=>{showFav=!showFav;$('favOnly').style.borderColor=showFav?'#fbbf24':'';render()};
