@@ -28,6 +28,10 @@
   .ch.dead{opacity:.4}
   .fav{background:none;border:none;font-size:18px;padding:2px 6px;color:var(--mut)}
   .fav.on{color:#fbbf24}
+  #sub{position:absolute;left:0;right:0;bottom:56px;text-align:center;pointer-events:none;padding:0 12px;direction:rtl}
+  #sub span{background:rgba(0,0,0,.72);color:#fff;font-size:clamp(15px,2.4vw,26px);padding:4px 12px;border-radius:6px;line-height:1.9;display:inline-block;max-width:92%}
+  #vwrap:fullscreen{display:flex;align-items:center;background:#000}
+  #vwrap:fullscreen video{width:100%;height:100%;aspect-ratio:auto}
   footer{color:var(--mut);font-size:12px;text-align:center;padding:16px}
 </style>
 </head>
@@ -44,12 +48,15 @@
 </header>
 <main>
   <section class="player">
-    <video id="v" controls autoplay playsinline></video>
+    <div id="vwrap" style="position:relative"><video id="v" controls autoplay playsinline></video><div id="sub"></div></div>
     <div class="now"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
     <div class="now" id="tools" style="display:none;gap:8px;flex-wrap:wrap;justify-content:flex-start">
       <button id="copyBtn">کپی لینک (برای VLC)</button>
       <button id="dlBtn">دانلود M3U این لیست</button>
       <button id="proxyBtn">تنظیم پراکسی</button>
+      <select id="subLang" title="زبان صدای کانال"><option value="en">صدا: انگلیسی</option><option value="es">صدا: اسپانیایی</option></select>
+      <button id="subBtn">🅰 زیرنویس فارسی (خاموش)</button>
+      <button id="fsBtn">⛶ تمام‌صفحه</button>
     </div>
   </section>
   <section class="list" id="list"></section>
@@ -71,6 +78,7 @@ const SOURCES={
   '🌍 همه‌ی کانال‌های دنیا':BASE+'index.m3u',
 };
 const $=id=>document.getElementById(id);
+let es=null, subTimer=null;
 const video=$('v'); let hls=null, channels=[], cur=null, limit=150;
 const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 let favs=new Set(ls('favs',[])), showFav=false;
@@ -150,6 +158,7 @@ function why(c,d){
 function play(c,direct){
   cur=c; $('title').textContent=c.name; $('status').textContent='در حال اتصال…';
   $('tools').style.display='flex';
+  if(es) subStop();
   if(hls){hls.destroy();hls=null}
   video.removeAttribute('src');
   const ok=()=>$('status').textContent='پخش زنده';
@@ -167,6 +176,26 @@ function play(c,direct){
   video.play().catch(()=>{});
   render();
 }
+const SUBS='http://localhost:8788';
+function showSub(t){const e=$('sub');e.innerHTML='<span></span>';e.firstChild.textContent=t;
+  clearTimeout(subTimer);subTimer=setTimeout(()=>{e.innerHTML=''},9000)}
+function subStop(){if(es){es.close();es=null}$('sub').innerHTML='';
+  fetch(SUBS+'/stop').catch(()=>{});$('subBtn').textContent='🅰 زیرنویس فارسی (خاموش)'}
+async function subStart(){
+  if(!cur)return;
+  $('status').textContent='در حال اتصال به subs.py …';
+  try{
+    const r=await fetch(SUBS+'/start?u='+encodeURIComponent(cur.url)+'&lang='+$('subLang').value
+      +(cur.ref?'&r='+encodeURIComponent(cur.ref):'')+(cur.ua?'&ua='+encodeURIComponent(cur.ua):''));
+    if(!r.ok)throw 0;
+  }catch{$('status').textContent='subs.py در حال اجرا نیست. اول در CMD بزن: python subs.py';return}
+  es=new EventSource(SUBS+'/events');
+  es.onmessage=ev=>{const d=JSON.parse(ev.data);
+    if(d.type==='status')$('status').textContent=d.text; else showSub(d.text)};
+  $('subBtn').textContent='🅰 زیرنویس فارسی (روشن)';
+}
+$('subBtn').onclick=()=>es?subStop():subStart();
+$('fsBtn').onclick=()=>{const w=$('vwrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen()};
 $('pxState').textContent=PROXY?'🟢 پراکسی فعال':'';
 $('copyBtn').onclick=()=>{if(cur)navigator.clipboard.writeText(cur.url).then(()=>$('status').textContent='لینک کپی شد. در VLC: Media ← Open Network Stream')};
 $('dlBtn').onclick=()=>{
