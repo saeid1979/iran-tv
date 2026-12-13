@@ -51,6 +51,7 @@
     <div id="vwrap" style="position:relative"><video id="v" controls autoplay playsinline></video><div id="sub"></div></div>
     <div class="now"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
     <div class="now" id="tools" style="display:none;gap:8px;flex-wrap:wrap;justify-content:flex-start">
+      <button id="vlcBtn">▶ باز کردن در VLC</button>
       <button id="copyBtn">کپی لینک (برای VLC)</button>
       <button id="dlBtn">دانلود M3U این لیست</button>
       <button id="proxyBtn">تنظیم پراکسی</button>
@@ -197,6 +198,11 @@ async function subStart(){
 $('subBtn').onclick=()=>es?subStop():subStart();
 $('fsBtn').onclick=()=>{const w=$('vwrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen()};
 $('pxState').textContent=PROXY?'🟢 پراکسی فعال':'';
+$('vlcBtn').onclick=()=>{if(!cur)return;
+  const m3u='#EXTM3U\n#EXTINF:-1,'+cur.name+'\n'+(cur.ref?'#EXTVLCOPT:http-referrer='+cur.ref+'\n':'')+(cur.ua?'#EXTVLCOPT:http-user-agent='+cur.ua+'\n':'')+cur.url+'\n';
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([m3u],{type:'audio/x-mpegurl'}));
+  a.download=cur.name.replace(/[^\w\-]+/g,'_')+'.m3u';a.click();
+  $('status').textContent='فایل دانلود شد؛ روی آن دوبار کلیک کن تا در VLC باز شود (از نوار دانلود مرورگر).'};
 $('copyBtn').onclick=()=>{if(cur)navigator.clipboard.writeText(cur.url).then(()=>$('status').textContent='لینک کپی شد. در VLC: Media ← Open Network Stream')};
 $('dlBtn').onclick=()=>{
   const m3u='#EXTM3U\n'+channels.map(c=>`#EXTINF:-1 tvg-logo="${c.logo}" group-title="${c.group}",${c.name}\n${c.url}`).join('\n');
