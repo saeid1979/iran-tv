@@ -76,6 +76,7 @@
   .fav{background:none!important;border:none!important;font-size:20px;padding:0;color:var(--mut);min-height:44px;min-width:40px;border-radius:10px}
   .fav.on{color:#fbbf24}
   .fav.del{color:#f87171;font-size:16px}
+  .fav.edt{font-size:16px}
   #more,.more{width:100%;margin-top:4px}
 
   /* ---- دکمه‌ی شناور و منوی پایین ---- */
@@ -217,6 +218,12 @@ function parseM3U(t){
 }
 let mine=ls('myChannels',[]);
 const saveMine=()=>localStorage.setItem('myChannels',JSON.stringify(mine));
+// کانال‌های ایرانی که خود کاربر داده؛ یک‌بار به «کانال‌های من» اضافه می‌شوند و قابل ویرایش/حذف‌اند
+(()=>{const SEED=[['شبکه ۳ سیما','https://live-aburayhan1109.telewebion.ir/ek/tv3/live/playlist.m3u8?isp=NA&city=NA'],['شبکه ۳ سیما (سرور ۲)','https://edge22.776740.ir.cdn.ir/hls2/tv3.m3u8'],['شبکه ورزش','https://live-aburayhan1101.telewebion.ir/ek/varzesh/live/720p/index.m3u8']];
+  if(localStorage.getItem('seedIran1'))return;
+  for(const [name,url] of SEED.slice().reverse()){if(!mine.some(m=>m.url===url))mine.unshift({name,url,logo:'',group:'ایران'})}
+  saveMine();localStorage.setItem('seedIran1','1');
+  if(!localStorage.getItem('lastSrc'))localStorage.setItem('lastSrc',JSON.stringify('my://'))})();
 let loadSeq=0;
 async function load(url){
   const my=++loadSeq;
@@ -254,10 +261,17 @@ function render(){
     d.className='ch'+(cur&&cur.url===c.url?' on':'')+(c.dead?' dead':'');
     d.innerHTML=`<img loading="lazy" src="${c.logo}" onerror="this.style.visibility='hidden'">
       <div class="n">${esc(c.name)}<small>${esc(c.group)}${c.ok===true?' • ✅ سالم':(c.ok===false&&c.why?' • ❌ '+esc(c.why):'')}</small></div>
-      ${c.mine?'<button class="fav del" title="حذف">✖</button>':''}<button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
+      ${c.mine?'<button class="fav edt" title="ویرایش">✏️</button><button class="fav del" title="حذف">✖</button>':''}<button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
     const del=d.querySelector('.del'); if(del) del.onclick=e=>{e.stopPropagation();
       if(confirm('این کانال حذف شود؟')){mine=mine.filter(m=>m.url!==c.url);saveMine();load('my://')}};
-    d.querySelector('.fav').onclick=e=>{e.stopPropagation();favs.has(c.url)?favs.delete(c.url):favs.add(c.url);
+    const edt=d.querySelector('.edt'); if(edt) edt.onclick=e=>{e.stopPropagation();
+      const nm=prompt('اسم کانال:',c.name); if(nm===null)return;
+      const u=prompt('آدرس استریم:',c.url); if(u===null)return;
+      const url=u.trim(); if(!/^https?:\/\//i.test(url))return alert('آدرس باید با http یا https شروع شود');
+      const i=mine.findIndex(m=>m.url===c.url); if(i<0)return;
+      if(url!==c.url&&favs.has(c.url)){favs.delete(c.url);favs.add(url);localStorage.setItem('favs',JSON.stringify([...favs]))}
+      mine[i]={...mine[i],name:nm.trim()||c.name,url};saveMine();load('my://')};
+    d.querySelector('.fav:not(.del):not(.edt)').onclick=e=>{e.stopPropagation();favs.has(c.url)?favs.delete(c.url):favs.add(c.url);
       localStorage.setItem('favs',JSON.stringify([...favs]));render()};
     d.onclick=()=>play(c);
     $('list').appendChild(d);
