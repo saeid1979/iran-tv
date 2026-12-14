@@ -94,6 +94,14 @@
   #sub span{background:rgba(0,0,0,.72);color:#fff;font-size:clamp(14px,3.6vw,24px);padding:4px 12px;border-radius:8px;line-height:1.9;display:inline-block;max-width:94%}
   #vwrap:fullscreen{display:flex;align-items:center;background:#000}
   #vwrap:fullscreen video{width:100%;height:100%;aspect-ratio:auto}
+  #licGate{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}
+  #licGate .box{width:100%;max-width:380px;text-align:center;display:grid;gap:12px}
+  #licGate img{width:76px;height:76px;border-radius:20px;margin:0 auto;box-shadow:0 8px 28px #0008}
+  #licGate h2{margin:4px 0 0;font-size:22px}
+  #licGate p{margin:0;color:var(--mut);font-size:13.5px;line-height:1.9}
+  #licGate input{text-align:center;direction:ltr;letter-spacing:1px;font-size:17px}
+  #licGate button{min-height:50px;border:none;border-radius:14px;font-weight:700;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
+  #licMsg{min-height:22px;font-size:13px;color:#f87171}
   footer{color:var(--mut);font-size:11.5px;text-align:center;padding:10px 18px 4px;line-height:1.9}
   footer b{color:var(--txt)}
 
@@ -150,6 +158,14 @@
 
 <footer><b>JavidTv</b> · جاوید تیوی<br>این برنامه فقط به استریم‌های عمومی که خود شبکه‌ها منتشر کردن لینک می‌ده و چیزی روی سرور خودش بازپخش نمی‌کنه.</footer>
 
+<div id="licGate"><div class="box">
+  <img src="icon-192.png" alt=""><h2>JavidTv · جاوید تیوی</h2>
+  <p>برای استفاده از برنامه، کلید فعال‌سازی خودت را وارد کن.</p>
+  <input id="licKey" placeholder="JVTV-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters">
+  <button id="licBtn">فعال‌سازی</button>
+  <div id="licMsg"></div>
+  <p id="licHelp"></p>
+</div></div>
 <button id="myAdd">➕ کانال</button>
 
 <div id="sheet"><div class="sheet-body">
@@ -205,6 +221,7 @@ let loadSeq=0;
 async function load(url){
   const my=++loadSeq;
   if(url==='my://'){channels=mine.map(c=>({...c,mine:true}));render();return}
+  if(url==='lic://'){try{const r=await fetch(LICENSE_API+'/channels?token='+encodeURIComponent(ls('licToken','')));if(!r.ok)throw 0;channels=parseM3U(await r.text())}catch{channels=[]}render();return}
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
   try{
     let txt=null;
@@ -470,6 +487,7 @@ async function buildSources(){
     for(const [k,v] of items){const o=document.createElement('option');o.value=v;o.textContent=k;g.appendChild(o)}
     sel.appendChild(g)};
   grp('⭐ پیشنهادها',Object.entries(SOURCES));
+  if(APP&&LICENSE_API&&ls('licToken',''))grp('⭐ JavidTv',[['لیست JavidTv','lic://']]);
   grp('⭐ کانال‌های من',[['کانال‌های من ('+mine.length+')','my://']]);
   grp('🌍 همه',[['همه‌ی کانال‌های دنیا',BASE+'index.m3u']]);
   grp('📺 Free-TV (کانال‌های رایگان و عمومی)',[['همه‌ی Free-TV',FT+'playlist.m3u8']].concat(FREETV.map(([k,n])=>[n.replace(/_/g,' '),FT+'playlists/playlist_'+k+'.m3u8'])));
@@ -487,6 +505,43 @@ async function buildSources(){
 }
 $('src').onchange=()=>{localStorage.setItem('lastSrc',JSON.stringify($('src').value));limit=150;load($('src').value)};
 
+
+// ---- قفل مجوز (فقط داخل اپ اندروید؛ تا وقتی کلید عمومی در اپ نباشد غیرفعال است) ----
+const LICENSE_API='';   // آدرس سرور مجوز، مثلاً https://javidtv-license.xxx.workers.dev
+const SUPPORT_TEXT='برای خرید اشتراک با پشتیبانی تماس بگیر.';
+const licOn=()=>APP&&window.JavidAndroid&&JavidAndroid.licenseRequired();
+function licShow(msg){$('licGate').style.display='flex';$('licMsg').textContent=msg||'';$('licHelp').textContent=SUPPORT_TEXT}
+function licHide(){$('licGate').style.display='none'}
+async function licPost(path,body){
+  const r=await fetch(LICENSE_API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return r.json()}
+async function licRefresh(){
+  const t=ls('licToken','');if(!t)return licShow('');
+  try{
+    const j=await licPost('/check',{token:t});
+    if(j.ok&&JavidAndroid.setToken(j.token)){localStorage.setItem('licToken',JSON.stringify(j.token));return true}
+    JavidAndroid.clearToken();localStorage.removeItem('licToken');licShow(j.reason||'مجوز معتبر نیست')
+  }catch{/* بدون اینترنت: تا پایان مهلت توکن کار می‌کند */}
+  return false}
+async function licBoot(){
+  if(!licOn())return;
+  if(!LICENSE_API){licShow('سرور مجوز تنظیم نشده است.');return}
+  const t=ls('licToken','');
+  if(t&&JavidAndroid.setToken(t))licHide();else licShow('');
+  if(t)licRefresh();
+  setInterval(()=>{if(!JavidAndroid.licenseOk())licRefresh().then(ok=>{if(!ok&&!JavidAndroid.licenseOk())licShow('مجوز منقضی یا نامعتبر شد. دوباره وارد کن.')})},60000);
+  setInterval(licRefresh,6*3600*1000);
+}
+$('licBtn').onclick=async()=>{
+  const key=$('licKey').value.trim();if(!key)return;
+  $('licMsg').textContent='در حال بررسی…';
+  try{
+    const j=await licPost('/activate',{key,device:JavidAndroid.deviceId(),name:JavidAndroid.deviceName()});
+    if(j.ok&&JavidAndroid.setToken(j.token)){localStorage.setItem('licToken',JSON.stringify(j.token));licHide();location.reload()}
+    else $('licMsg').textContent=j.reason||'فعال‌سازی ناموفق بود'
+  }catch{$('licMsg').textContent='اتصال به سرور مجوز برقرار نشد. اینترنت را چک کن.'}
+};
+licBoot();
 (()=>{const sh=$('sheet');
   $('menuBtn').onclick=()=>sh.classList.add('open');
   sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('button'))sh.classList.remove('open')});

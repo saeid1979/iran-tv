@@ -45,6 +45,7 @@ class MainActivity : Activity() {
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         s.userAgentString = s.userAgentString + " JavidTvApp/1"
 
+        License.init(applicationContext)
         SubEngine.dir = File(filesDir, "vosk")
         SubEngine.cache = cacheDir
         SubEngine.emit = { json ->
@@ -162,4 +163,22 @@ class SubBridge {
 
     @JavascriptInterface
     fun stop() { SubEngine.stop() }
+
+    @JavascriptInterface
+    fun licenseRequired(): Boolean = License.required()
+
+    @JavascriptInterface
+    fun licenseOk(): Boolean = License.ok()
+
+    @JavascriptInterface
+    fun deviceId(): String = License.deviceId()
+
+    @JavascriptInterface
+    fun deviceName(): String = License.deviceName()
+
+    @JavascriptInterface
+    fun setToken(t: String): Boolean = License.setToken(t)
+
+    @JavascriptInterface
+    fun clearToken() { License.clear() }
 }

@@ -54,6 +54,7 @@ object ProxyHandler {
         base.toHttpUrlOrNull()?.resolve(x)?.toString() ?: x
 
     fun handle(req: WebResourceRequest): WebResourceResponse {
+        if (!License.ok()) return text(402, "license required")
         val uri = req.url
         val path = uri.path ?: ""
         val u = uri.getQueryParameter("u") ?: ""

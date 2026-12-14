@@ -1,0 +1,230 @@
+// JavidTv — سرور مجوز (Cloudflare Worker + KV، سطح رایگان)
+// تنظیمات لازم در داشبورد Cloudflare:
+//   KV namespace با نام متغیر:  LIC
+//   Secret با نام:              ADMIN_TOKEN   (یک رمز طولانی که خودت انتخاب می‌کنی)
+// پنل مدیریت:  https://<worker>.workers.dev/admin
+
+const DAY = 86400000;
+const TOKEN_DAYS = 3;           // اپ بدون اینترنت تا این‌قدر روز کار می‌کند
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+const json = (o, status = 200) =>
+  new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS } });
+
+// ---------- base64url ----------
+const b64u = (buf) => {
+  const b = new Uint8Array(buf);
+  let s = '';
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const unb64u = (s) => {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+const enc = (s) => new TextEncoder().encode(s);
+
+// ---------- کلیدهای امضا ----------
+async function getKeys(env, create = false) {
+  let jwk = await env.LIC.get('signing_jwk', 'json');
+  if (!jwk) {
+    if (!create) return null;
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    await env.LIC.put('signing_jwk', JSON.stringify(jwk));
+  }
+  const priv = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+  const pubJwk = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
+  const pub = await crypto.subtle.importKey('jwk', pubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
+  const spki = b64u(await crypto.subtle.exportKey('spki', pub));
+  return { priv, pub, spki };
+}
+
+// ---------- توکن: base64url("v1|KEY|DEVICE|tokenExp|licenseExp") + "." + base64url(امضا) ----------
+async function makeToken(keys, key, device, licExp) {
+  const e = Math.min(Date.now() + TOKEN_DAYS * DAY, licExp);
+  const payload = ['v1', key, device, e, licExp].join('|');
+  const p = b64u(enc(payload));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, keys.priv, enc(p));
+  return { token: p + '.' + b64u(sig), exp: e };
+}
+async function readToken(keys, token) {
+  try {
+    const [p, s] = String(token).split('.');
+    if (!p || !s) return null;
+    const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, keys.pub, unb64u(s), enc(p));
+    if (!ok) return null;
+    const [v, key, device, e, l] = new TextDecoder().decode(unb64u(p)).split('|');
+    if (v !== 'v1') return null;
+    return { key, device, e: +e, l: +l };
+  } catch {
+    return null;
+  }
+}
+
+// ---------- ذخیره‌ی مجوزها ----------
+const getLic = (env, key) => env.LIC.get('lic:' + key, 'json');
+const putLic = (env, key, v) => env.LIC.put('lic:' + key, JSON.stringify(v));
+const normKey = (k) => String(k || '').trim().toUpperCase().replace(/\s+/g, '');
+function newKey() {
+  const r = crypto.getRandomValues(new Uint8Array(12));
+  const c = [...r].map((x) => ALPHA[x % ALPHA.length]).join('');
+  return 'JVTV-' + c.slice(0, 4) + '-' + c.slice(4, 8) + '-' + c.slice(8, 12);
+}
+const validDevice = (d) => typeof d === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(d);
+
+function licStatus(l) {
+  if (!l) return 'کلید پیدا نشد';
+  if (l.revoked) return 'این مجوز لغو شده است';
+  if (Date.now() > l.expires) return 'مجوز منقضی شده است';
+  return null;
+}
+
+// ---------- API کاربر ----------
+async function activate(env, body) {
+  const key = normKey(body.key);
+  const dev = body.device;
+  if (!validDevice(dev)) return json({ ok: false, reason: 'شناسه‌ی دستگاه نامعتبر' }, 400);
+  const l = await getLic(env, key);
+  const bad = licStatus(l);
+  if (bad) return json({ ok: false, reason: bad }, 403);
+  l.devices = l.devices || {};
+  if (!l.devices[dev]) {
+    if (Object.keys(l.devices).length >= l.maxDevices)
+      return json({ ok: false, reason: 'تعداد دستگاه‌های مجاز این کلید پر شده است (' + l.maxDevices + ')' }, 403);
+    l.devices[dev] = { name: String(body.name || '').slice(0, 40), first: Date.now() };
+  }
+  l.devices[dev].last = Date.now();
+  await putLic(env, key, l);
+  const keys = await getKeys(env);
+  if (!keys) return json({ ok: false, reason: 'سرور هنوز راه‌اندازی نشده (/admin ← کلید امضا)' }, 503);
+  const t = await makeToken(keys, key, dev, l.expires);
+  return json({ ok: true, token: t.token, tokenExp: t.exp, licenseExp: l.expires, maxDevices: l.maxDevices });
+}
+
+async function check(env, body) {
+  const keys = await getKeys(env);
+  if (!keys) return json({ ok: false, reason: 'سرور هنوز راه‌اندازی نشده' }, 503);
+  const t = await readToken(keys, body.token);
+  if (!t) return json({ ok: false, reason: 'توکن نامعتبر' }, 403);
+  const l = await getLic(env, t.key);
+  const bad = licStatus(l);
+  if (bad) return json({ ok: false, reason: bad }, 403);
+  if (!l.devices || !l.devices[t.device]) return json({ ok: false, reason: 'این دستگاه از مجوز حذف شده است' }, 403);
+  l.devices[t.device].last = Date.now();
+  await putLic(env, t.key, l);
+  const nt = await makeToken(keys, t.key, t.device, l.expires);
+  return json({ ok: true, token: nt.token, tokenExp: nt.exp, licenseExp: l.expires });
+}
+
+async function channels(env, url) {
+  const keys = await getKeys(env);
+  const t = keys && (await readToken(keys, url.searchParams.get('token')));
+  if (!t || Date.now() > t.e) return json({ ok: false, reason: 'توکن نامعتبر' }, 403);
+  const l = await getLic(env, t.key);
+  if (licStatus(l)) return json({ ok: false, reason: 'مجوز معتبر نیست' }, 403);
+  const text = (await env.LIC.get('channels')) || '#EXTM3U\n';
+  return new Response(text, { headers: { 'Content-Type': 'text/plain; charset=utf-8', ...CORS } });
+}
+
+// ---------- API مدیر ----------
+async function admin(env, request, path) {
+  const auth = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!env.ADMIN_TOKEN || auth !== env.ADMIN_TOKEN) return json({ ok: false, reason: 'رمز مدیر اشتباه است' }, 401);
+  const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+
+  if (path === '/admin/init') {
+    const k = await getKeys(env, true);
+    return json({ ok: true, publicKey: k.spki });
+  }
+  if (path === '/admin/create') {
+    const days = Math.max(1, Math.min(3650, +body.days || 30));
+    const maxDevices = Math.max(1, Math.min(10, +body.maxDevices || 1));
+    const key = newKey();
+    const l = { note: String(body.note || '').slice(0, 80), created: Date.now(), expires: Date.now() + days * DAY, maxDevices, devices: {}, revoked: false };
+    await putLic(env, key, l);
+    return json({ ok: true, key, expires: l.expires, maxDevices });
+  }
+  if (path === '/admin/list') {
+    const out = [];
+    let cursor;
+    do {
+      const r = await env.LIC.list({ prefix: 'lic:', cursor });
+      for (const k of r.keys) {
+        const l = await env.LIC.get(k.name, 'json');
+        out.push({ key: k.name.slice(4), note: l.note, expires: l.expires, maxDevices: l.maxDevices,
+          devices: Object.entries(l.devices || {}).map(([id, d]) => ({ id: id.slice(0, 8), name: d.name, last: d.last })),
+          revoked: l.revoked });
+      }
+      cursor = r.list_complete ? undefined : r.cursor;
+    } while (cursor && out.length < 500);
+    return json({ ok: true, items: out });
+  }
+  if (['/admin/revoke', '/admin/extend', '/admin/reset'].includes(path)) {
+    const key = normKey(body.key);
+    const l = await getLic(env, key);
+    if (!l) return json({ ok: false, reason: 'کلید پیدا نشد' }, 404);
+    if (path === '/admin/revoke') l.revoked = body.revoked !== false;
+    if (path === '/admin/extend') l.expires = Math.max(Date.now(), l.expires) + (+body.days || 30) * DAY;
+    if (path === '/admin/reset') l.devices = {};
+    await putLic(env, key, l);
+    return json({ ok: true });
+  }
+  if (path === '/admin/channels') {
+    if (request.method === 'POST') {
+      await env.LIC.put('channels', String(body.text || ''));
+      return json({ ok: true });
+    }
+    return json({ ok: true, text: (await env.LIC.get('channels')) || '' });
+  }
+  return json({ ok: false, reason: 'نامعتبر' }, 404);
+}
+
+const ADMIN_HTML = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JavidTv — مدیریت مجوز</title>
+<style>body{font-family:Tahoma,sans-serif;max-width:760px;margin:20px auto;padding:0 14px;background:#0b0d12;color:#eef}input,textarea,button{font:inherit;padding:10px;margin:4px 0;border-radius:8px;border:1px solid #333;background:#171b24;color:#eef}input,textarea{width:100%}button{cursor:pointer;background:#2b59c3;border:0}
+.c{background:#12151c;border:1px solid #272d3b;border-radius:12px;padding:12px;margin:12px 0}code{direction:ltr;display:inline-block;background:#000;padding:2px 6px;border-radius:6px}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #272d3b;padding:6px;text-align:right}.r{color:#f87171}</style>
+<h2>🔑 JavidTv — مدیریت مجوز</h2>
+<div class="c"><input id="tk" type="password" placeholder="رمز مدیر (ADMIN_TOKEN)"><button onclick="init()">۱) ساخت/نمایش کلید امضا (فقط بار اول)</button><div id="pk"></div></div>
+<div class="c"><b>ساخت کلید جدید</b><input id="days" type="number" value="30" placeholder="روز"><input id="dev" type="number" value="1" placeholder="تعداد دستگاه"><input id="note" placeholder="یادداشت (اسم مشتری)"><button onclick="mk()">ساخت کلید</button><div id="nk"></div></div>
+<div class="c"><b>کلیدها</b> <button onclick="ls()">بارگذاری لیست</button><div id="ls"></div></div>
+<div class="c"><b>لیست کانال‌ها (M3U) برای کاربران دارای مجوز</b><textarea id="ch" rows="6" placeholder="#EXTM3U ..."></textarea><button onclick="ldch()">خواندن</button><button onclick="svch()">ذخیره</button><div id="chm"></div></div>
+<script>
+const $=i=>document.getElementById(i);
+async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'Authorization':'Bearer '+$('tk').value,'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
+async function init(){const j=await api('/admin/init',{});$('pk').innerHTML=j.ok?'کلید عمومی (برای من بفرست):<br><code style="word-break:break-all">'+j.publicKey+'</code>':'<span class=r>'+j.reason+'</span>'}
+async function mk(){const j=await api('/admin/create',{days:+$('days').value,maxDevices:+$('dev').value,note:$('note').value});$('nk').innerHTML=j.ok?'کلید: <code>'+j.key+'</code> تا '+new Date(j.expires).toLocaleDateString('fa-IR'):'<span class=r>'+j.reason+'</span>'}
+async function ls(){const j=await api('/admin/list');if(!j.ok){$('ls').innerHTML='<span class=r>'+j.reason+'</span>';return}
+$('ls').innerHTML='<table><tr><th>کلید</th><th>یادداشت</th><th>انقضا</th><th>دستگاه</th><th></th></tr>'+j.items.map(x=>'<tr><td><code>'+x.key+'</code></td><td>'+(x.note||'')+'</td><td>'+new Date(x.expires).toLocaleDateString('fa-IR')+(x.revoked?' <span class=r>لغو</span>':'')+'</td><td>'+x.devices.length+'/'+x.maxDevices+'</td><td><button onclick="act(\\'revoke\\',\\''+x.key+'\\','+(!x.revoked)+')">'+(x.revoked?'فعال':'لغو')+'</button><button onclick="act(\\'extend\\',\\''+x.key+'\\')">+۳۰ روز</button><button onclick="act(\\'reset\\',\\''+x.key+'\\')">ریست دستگاه‌ها</button></td></tr>').join('')+'</table>'}
+async function act(a,k,v){await api('/admin/'+a,{key:k,revoked:v,days:30});ls()}
+async function ldch(){const j=await api('/admin/channels');$('ch').value=j.text||''}
+async function svch(){const j=await api('/admin/channels',{text:$('ch').value});$('chm').textContent=j.ok?'ذخیره شد':j.reason}
+</script></html>`;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    try {
+      if (path === '/admin' && request.method === 'GET')
+        return new Response(ADMIN_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      if (path.startsWith('/admin/')) return await admin(env, request, path);
+      if (path === '/activate' && request.method === 'POST') return await activate(env, await request.json().catch(() => ({})));
+      if (path === '/check' && request.method === 'POST') return await check(env, await request.json().catch(() => ({})));
+      if (path === '/channels') return await channels(env, url);
+      return json({ ok: true, service: 'JavidTv license' });
+    } catch (e) {
+      return json({ ok: false, reason: 'خطای سرور' }, 500);
+    }
+  },
+};
