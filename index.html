@@ -338,7 +338,8 @@ function play(c,direct){
         :/HTTP 404|HTTP 410/.test(why2)?'این لینک دیگر وجود ندارد ('+why2+').'
         :/اتصال/.test(why2)?'به سرور استریم وصل نشد ('+why2+'): سرور از این شبکه/کشور جواب نمی‌دهد یا قطع است.'
         :(why2||'این استریم الان کار نمی‌کند.');
-      $('status').textContent=m;return}
+      const dt=d?' ['+(d.details||'')+(d.reason?' / '+d.reason:'')+(d.response&&d.response.code!=null?' / کد '+d.response.code:'')+(d.err&&d.err.message?' / '+d.err.message:'')+']':'';
+      $('status').textContent=m+dt;return}
     if(PROXY&&!direct){c._perr=(d&&d.response&&d.response.code)||'خطای اتصال';$('status').textContent='پراکسی خطا داد ('+c._perr+')، تلاش مستقیم…';return play(c,true)}
     $('status').textContent=why(c,d)+(c._perr?'  [نتیجه‌ی پراکسی: '+c._perr+'؛ نتیجه‌ی مستقیم: '+((d&&d.response&&d.response.code)||'CORS/اتصال')+']':'');
     c.dead=true;render()};
