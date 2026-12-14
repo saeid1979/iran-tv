@@ -107,7 +107,9 @@ function parseM3U(t){
 }
 let mine=ls('myChannels',[]);
 const saveMine=()=>localStorage.setItem('myChannels',JSON.stringify(mine));
+let loadSeq=0;
 async function load(url){
+  const my=++loadSeq;
   if(url==='my://'){channels=mine.map(c=>({...c,mine:true}));render();return}
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
   try{
@@ -120,6 +122,7 @@ async function load(url){
       catch{ if(!PROXY) throw 0; const r=await fetch(wrap({url})); if(!r.ok) throw 0; txt=await r.text() }
       if(isCustom&&txt){try{localStorage.setItem('customCache',txt)}catch{}}
     }
+    if(my!==loadSeq)return;
     channels=parseM3U(txt);
     if(!channels.length&&isCustom&&/#EXT-X-/.test(txt)&&!/#EXTINF/.test(txt)){
       const nm=(prompt('این آدرس یک کانال تکی است، نه لیست. اسم کانال:','')||'').trim()||url.slice(0,40);
@@ -333,7 +336,6 @@ async function buildSources(){
 }
 $('src').onchange=()=>{localStorage.setItem('lastSrc',JSON.stringify($('src').value));limit=150;load($('src').value)};
 buildSources();
-load($('src').value);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
