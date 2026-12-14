@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>JavidTv — جاوید تیوی</title>
 <meta name="theme-color" content="#1e40af">
 <meta name="application-name" content="JavidTv">
@@ -12,69 +12,155 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <style>
-  :root{--bg:#0f1115;--card:#1a1d24;--line:#2a2e38;--txt:#e8eaee;--mut:#8b919e;--acc:#3b82f6}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--txt);font-family:Tahoma,Vazirmatn,system-ui,sans-serif}
-  header{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-  h1{font-size:18px;margin:0;margin-inline-end:auto}
-  input,select,button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
-  button{cursor:pointer} button:hover{border-color:var(--acc)}
-  main{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:14px;padding:14px;max-width:1400px;margin:auto}
-  @media(max-width:850px){main{grid-template-columns:1fr}}
-  .player{background:#000;border-radius:12px;overflow:hidden;position:sticky;top:8px;align-self:start}
+  :root{--bg:#0b0d12;--bg2:#12151c;--card:#171b24;--card2:#1e2330;--line:#272d3b;--txt:#eef0f5;--mut:#8d95a6;--acc:#4f8cff;--acc2:#7c5cff;--ok:#22c55e;--r:14px;
+    --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:Vazirmatn,"Noto Sans Arabic",Tahoma,system-ui,sans-serif;font-size:15px;line-height:1.6;
+    padding-bottom:calc(88px + var(--sab));padding-left:var(--sal);padding-right:var(--sar)}
+  button,input,select{font:inherit;color:var(--txt)}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:0 14px;min-height:42px;white-space:nowrap;transition:background .15s,border-color .15s,transform .05s}
+  button:active{transform:scale(.97);background:var(--card2)}
+  button:hover{border-color:var(--acc)}
+  input,select{width:100%;min-height:46px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;outline:none}
+  input:focus,select:focus{border-color:var(--acc)}
+  select{-webkit-appearance:none;appearance:none;padding-inline-end:38px;text-overflow:ellipsis;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238d95a6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:left 14px center}
+  .wrap{max-width:1400px;margin:auto;padding:0 14px}
+
+  /* ---- نوار بالا ---- */
+  .top{padding:calc(8px + var(--sat)) 0 0;background:linear-gradient(180deg,#141a2b 0%,var(--bg) 100%)}
+  .bar{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+  .brand img{width:38px;height:38px;border-radius:11px;box-shadow:0 2px 10px #0006}
+  .brand b{font-size:19px;letter-spacing:.2px;display:block;line-height:1.2}
+  .brand small{color:var(--mut);font-size:12px;display:block;line-height:1.2}
+  #menuBtn{width:44px;padding:0;font-size:20px;border-radius:12px}
+  .controls{display:grid;gap:10px}
+  .side{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .meta{padding:0 2px}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;margin:0 -14px;padding-inline:14px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chips button{min-height:38px;border-radius:999px;font-size:13.5px;padding:0 14px;flex:0 0 auto}
+  .meta{display:flex;gap:10px;align-items:center;color:var(--mut);font-size:12.5px;padding:2px 2px 0}
+  .meta #count{font-size:12.5px;color:var(--mut)}
+
+  /* ---- پلیر ---- */
+  main{display:grid;grid-template-columns:1fr;gap:14px;padding:6px 14px 0;max-width:1400px;margin:auto}
+  .player{position:sticky;top:0;z-index:20;background:var(--bg2);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:0 8px 24px #0008;margin-top:calc(var(--sat)*0)}
+  #vwrap{position:relative;background:#000}
   video{width:100%;aspect-ratio:16/9;display:block;background:#000}
-  .now{padding:10px 14px;background:var(--card);display:flex;justify-content:space-between;gap:8px;align-items:center}
-  #status{color:var(--mut);font-size:13px}
-  .list{display:grid;gap:8px;max-height:80vh;overflow:auto;align-content:start}
-  .ch{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
-  .ch:hover,.ch.on{border-color:var(--acc)}
-  .ch img{width:40px;height:40px;object-fit:contain;background:#fff1;border-radius:6px}
-  .ch .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ch small{color:var(--mut);display:block}
-  .ch.dead{opacity:.4}
-  .fav{background:none;border:none;font-size:18px;padding:2px 6px;color:var(--mut)}
+  .now{padding:10px 14px;background:var(--card);display:flex;gap:8px;align-items:center}
+  .info{display:block;padding:10px 14px 4px;background:var(--bg2)}
+  .info #title{display:block;font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #status{display:block;color:var(--mut);font-size:12.5px;line-height:1.7;margin-top:2px;max-height:4.6em;overflow:auto}
+  #tools{display:none;gap:8px;overflow-x:auto;padding:8px 14px 12px;background:var(--bg2);scrollbar-width:none}
+  #tools::-webkit-scrollbar{display:none}
+  #tools button,#tools select{flex:0 0 auto;width:auto;min-height:38px;border-radius:999px;font-size:13px;padding:0 14px}
+  #tools select{padding-inline-end:34px;background-position:left 12px center}
+
+  /* ---- لیست کانال‌ها ---- */
+  .list{display:grid;gap:8px;align-content:start;padding-bottom:12px}
+  .list>.now{border-radius:var(--r);line-height:1.9;color:var(--mut);font-size:14px;display:block}
+  .ch{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:8px 8px 8px 6px;cursor:pointer;min-height:64px;transition:border-color .15s,background .15s}
+  .ch:active{background:var(--card2)}
+  .ch.on{border-color:var(--acc);background:linear-gradient(90deg,#4f8cff1f,var(--card))}
+  .ch img{width:46px;height:46px;object-fit:contain;background:#ffffff14;border-radius:11px;padding:3px;flex:0 0 auto}
+  .ch .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:600}
+  .ch small{display:block;color:var(--mut);font-size:12px;font-weight:400;overflow:hidden;text-overflow:ellipsis}
+  .ch.dead{opacity:.45}
+  .fav{background:none!important;border:none!important;font-size:20px;padding:0;color:var(--mut);min-height:44px;min-width:40px;border-radius:10px}
   .fav.on{color:#fbbf24}
-  #sub{position:absolute;left:0;right:0;bottom:56px;text-align:center;pointer-events:none;padding:0 12px;direction:rtl}
-  #sub span{background:rgba(0,0,0,.72);color:#fff;font-size:clamp(15px,2.4vw,26px);padding:4px 12px;border-radius:6px;line-height:1.9;display:inline-block;max-width:92%}
+  .fav.del{color:#f87171;font-size:16px}
+  #more,.more{width:100%;margin-top:4px}
+
+  /* ---- دکمه‌ی شناور و منوی پایین ---- */
+  #myAdd{position:fixed;left:calc(16px + var(--sal));bottom:calc(16px + var(--sab));z-index:30;min-height:54px;padding:0 20px;border-radius:999px;border:none;font-weight:700;font-size:15px;
+    background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;box-shadow:0 8px 22px #4f8cff55}
+  #sheet{position:fixed;inset:0;z-index:50;background:#0009;display:none;align-items:flex-end}
+  #sheet.open{display:flex}
+  .sheet-body{width:100%;max-width:560px;margin:auto;background:var(--bg2);border:1px solid var(--line);border-bottom:none;border-radius:22px 22px 0 0;padding:10px 16px calc(18px + var(--sab));display:grid;gap:8px;animation:up .2s ease-out}
+  @keyframes up{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
+  .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 8px}
+  .sheet-body h3{margin:0 0 4px;font-size:15px;color:var(--mut);font-weight:600}
+  .sheet-body button{width:100%;text-align:start;min-height:52px;border-radius:14px;font-size:15px;display:block}
+  .sheet-body .hint{color:var(--mut);font-size:12.5px;line-height:1.8;padding:4px 4px 0}
+
+  #sub{position:absolute;left:0;right:0;bottom:48px;text-align:center;pointer-events:none;padding:0 10px;direction:rtl}
+  #sub span{background:rgba(0,0,0,.72);color:#fff;font-size:clamp(14px,3.6vw,24px);padding:4px 12px;border-radius:8px;line-height:1.9;display:inline-block;max-width:94%}
   #vwrap:fullscreen{display:flex;align-items:center;background:#000}
   #vwrap:fullscreen video{width:100%;height:100%;aspect-ratio:auto}
-  footer{color:var(--mut);font-size:12px;text-align:center;padding:16px}
+  footer{color:var(--mut);font-size:11.5px;text-align:center;padding:10px 18px 4px;line-height:1.9}
+  footer b{color:var(--txt)}
+
+  /* ---- دسکتاپ ---- */
+  @media(min-width:900px){
+    body{padding-bottom:40px}
+    main{grid-template-columns:minmax(0,2fr) minmax(340px,1fr);align-items:start;padding-top:10px}
+    .player{top:12px}
+    .side{position:sticky;top:12px;max-height:calc(100vh - 24px)}
+    .list{flex:1;overflow:auto;padding-inline-end:4px;min-height:0}
+    .chips{margin:0;padding-inline:0;flex-wrap:wrap;overflow:visible}
+    #myAdd{left:auto;right:24px;bottom:24px}
+    #sheet{align-items:center}
+    .sheet-body{border-radius:22px;border-bottom:1px solid var(--line)}
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1 style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="" width="34" height="34" style="border-radius:9px"><span>JavidTv <small style="color:var(--mut);font-weight:normal;font-size:13px">جاوید تیوی</small></span></h1>
-  <input id="q" placeholder="جستجوی کانال…">
-  <select id="src"></select>
-  <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
-  <button id="addBtn">+ لیست دلخواه (M3U)</button>
-  <button id="relayBtn" title="استریم را با ffmpeg روی کامپیوتر خودت می‌گیرد (مثل VLC) و به مرورگر می‌دهد">🎞 حالت VLC (ffmpeg)</button>
-  <button id="myAdd">➕ افزودن کانال</button>
-  <button id="testBtn" title="با proxy.py از روی کامپیوتر تو تست می‌کند">🔎 تست کانال‌ها</button>
-  <button id="okOnly" title="فقط کانال‌هایی که تست شدند و سالم‌اند">✅ فقط سالم‌ها</button>
-  <button id="fileBtn">📁 باز کردن فایل M3U از کامپیوتر</button>
-  <input type="file" id="fileIn" accept=".m3u,.m3u8,text/plain" style="display:none">
-  <span id="count" style="font-size:12px;color:var(--mut)"></span> <span id="pxState" style="font-size:12px;color:var(--mut)"></span>
-</header>
+<div class="top"><div class="wrap">
+  <div class="bar">
+    <div class="brand"><img src="icon-192.png" alt=""><div><b>JavidTv</b><small>جاوید تیوی</small></div></div>
+    <button id="menuBtn" aria-label="منو">☰</button>
+  </div>
+</div></div>
+
 <main>
   <section class="player">
-    <div id="vwrap" style="position:relative"><video id="v" controls autoplay playsinline></video><div id="sub"></div></div>
-    <div class="now"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
-    <div class="now" id="tools" style="display:none;gap:8px;flex-wrap:wrap;justify-content:flex-start">
+    <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div></div>
+    <div class="info"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
+    <div id="tools">
+      <button id="fsBtn">⛶ تمام‌صفحه</button>
       <button id="vlcBtn">▶ باز کردن در VLC</button>
-      <button id="copyBtn">کپی لینک (برای VLC)</button>
-      <button id="dlBtn">دانلود M3U این لیست</button>
-      <button id="proxyBtn">تنظیم پراکسی</button>
+      <button id="copyBtn">🔗 کپی لینک</button>
+      <button id="dlBtn">⬇ دانلود M3U</button>
       <select id="subLang" title="زبان صدای کانال"><option value="en">صدا: انگلیسی</option><option value="es">صدا: اسپانیایی</option></select>
       <button id="subBtn">🅰 زیرنویس فارسی (خاموش)</button>
-      <button id="fsBtn">⛶ تمام‌صفحه</button>
+      <button id="proxyBtn">⚙ پراکسی</button>
     </div>
   </section>
-  <section class="list" id="list"></section>
+  <section class="side">
+  <div class="controls">
+    <input id="q" type="search" placeholder="🔍  جستجوی کانال…" autocomplete="off">
+    <select id="src" aria-label="منبع کانال‌ها"></select>
+    <div class="chips">
+      <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐ علاقه‌مندی‌ها</button>
+      <button id="okOnly" title="فقط کانال‌هایی که تست شدند و سالم‌اند">✅ فقط سالم‌ها</button>
+      <button id="testBtn" title="تست می‌کند کدام کانال‌ها کار می‌کنند">🔎 تست کانال‌ها</button>
+    </div>
+  </div>
+  <div class="meta"><span id="count"></span><span id="pxState"></span></div>
+    <section class="list" id="list"></section>
+  </section>
 </main>
-<footer>این برنامه فقط به استریم‌های عمومی که خود شبکه‌ها منتشر کردن لینک می‌ده و چیزی روی سرور خودش بازپخش نمی‌کنه.</footer>
+
+<footer><b>JavidTv</b> · جاوید تیوی<br>این برنامه فقط به استریم‌های عمومی که خود شبکه‌ها منتشر کردن لینک می‌ده و چیزی روی سرور خودش بازپخش نمی‌کنه.</footer>
+
+<button id="myAdd">➕ کانال</button>
+
+<div id="sheet"><div class="sheet-body">
+  <div class="grab"></div>
+  <h3>منو</h3>
+  <button id="addBtn">🔗 افزودن لیست M3U با آدرس</button>
+  <button id="fileBtn">📁 باز کردن فایل M3U از دستگاه</button>
+  <button id="relayBtn" title="استریم را با ffmpeg روی کامپیوتر خودت می‌گیرد (مثل VLC) و به مرورگر می‌دهد">🎞 حالت VLC (ffmpeg)</button>
+  <div class="hint">«➕ کانال» (دکمه‌ی آبی پایین صفحه) برای افزودن یک کانال تکی با آدرس .m3u8 است. «لیست M3U» برای فایل لیست کامل چند کانال است.</div>
+</div></div>
+<input type="file" id="fileIn" accept=".m3u,.m3u8,text/plain" style="display:none">
 
 <script>
 // منابع پیش‌فرض: لیست‌های متن‌باز iptv-org (به‌روز می‌شن)
@@ -346,9 +432,14 @@ async function buildSources(){
   load(sel.value);
 }
 $('src').onchange=()=>{localStorage.setItem('lastSrc',JSON.stringify($('src').value));limit=150;load($('src').value)};
+
+(()=>{const sh=$('sheet');
+  $('menuBtn').onclick=()=>sh.classList.add('open');
+  sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('button'))sh.classList.remove('open')});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')sh.classList.remove('open')});
+})();
 buildSources();
 if(!APP&&'serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
-<footer style="text-align:center;color:var(--mut);font-size:12px;padding:18px">JavidTv · جاوید تیوی</footer>
 </body>
 </html>
