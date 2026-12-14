@@ -85,7 +85,7 @@ def relay_stop():
 def relay_start(url, ref, ua, port):
     relay_stop()
     d = tempfile.mkdtemp(prefix='irantv_')
-    cmd = ['ffmpeg', '-loglevel', 'error', '-nostdin']
+    cmd = ['ffmpeg', '-loglevel', 'warning', '-nostdin']
     if ua:
         cmd += ['-user_agent', ua]
     if ref:
@@ -106,7 +106,9 @@ def relay_start(url, ref, ua, port):
 
     def drain():
         for line in proc.stderr:
-            err.append(line.decode('utf-8', 'replace').strip())
+            t = line.decode('utf-8', 'replace').strip()
+            err.append(t)
+            print('[ffmpeg]', t, flush=True)
 
     threading.Thread(target=drain, daemon=True).start()
     with RELAY_LOCK:
@@ -121,7 +123,12 @@ def relay_start(url, ref, ua, port):
         if proc.poll() is not None:
             break
         time.sleep(0.5)
-    msg = ' | '.join(err[-3:])[:300] or 'ffmpeg نتوانست استریم را باز کند'
+    ended = proc.poll() is not None
+    tail = ' | '.join(err[-4:])[:400]
+    if tail:
+        msg = ('ffmpeg متوقف شد: ' if ended else 'تا ۳۰ ثانیه هیچ تصویری نیامد؛ پیام ffmpeg: ') + tail
+    else:
+        msg = ('ffmpeg بدون پیام بسته شد' if ended else 'تا ۳۰ ثانیه هیچ تصویری از سرور نیامد (بدون پاسخ یا بسیار کند)')
     relay_stop()
     return {'ok': False, 'reason': msg}
 
