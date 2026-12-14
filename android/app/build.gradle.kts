@@ -12,7 +12,8 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "1.0"
+        versionName = "1.1"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // کلید امضای ساده‌ی «نصب دستی» (sideload) — برای Google Play نیست.
@@ -40,4 +41,6 @@ android {
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.webkit:webkit:1.11.0")
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    implementation("com.alphacephei:vosk-android:0.3.47")
 }

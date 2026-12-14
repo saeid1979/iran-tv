@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -16,6 +17,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -41,6 +44,13 @@ class MainActivity : Activity() {
         s.mediaPlaybackRequiresUserGesture = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         s.userAgentString = s.userAgentString + " JavidTvApp/1"
+
+        SubEngine.dir = File(filesDir, "vosk")
+        SubEngine.cache = cacheDir
+        SubEngine.emit = { json ->
+            web.post { web.evaluateJavascript("window.__subEvt(" + JSONObject.quote(json) + ")", null) }
+        }
+        web.addJavascriptInterface(SubBridge(), "JavidAndroid")
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -140,4 +150,16 @@ class MainActivity : Activity() {
         super.onResume()
         web.onResume()
     }
+}
+
+/** پل جاوااسکریپت ← اپ برای زیرنویس (فقط از صفحه‌ی خود اپ فراخوانی می‌شود). */
+class SubBridge {
+    @JavascriptInterface
+    fun modelsReady(lang: String): Boolean = SubEngine.ready(lang)
+
+    @JavascriptInterface
+    fun start(lang: String) { SubEngine.start(lang) }
+
+    @JavascriptInterface
+    fun stop() { SubEngine.stop() }
 }

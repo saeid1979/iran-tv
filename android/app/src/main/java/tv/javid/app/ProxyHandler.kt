@@ -95,8 +95,11 @@ object ProxyHandler {
         resp.header("Content-Range")?.let { extra["Content-Range"] = it }
         resp.header("Accept-Ranges")?.let { extra["Accept-Ranges"] = it }
         resp.header("Content-Length")?.let { extra["Content-Length"] = it }
-        return WebResourceResponse(mime, null, code, resp.message.ifEmpty { "OK" }, cors(extra),
-            resp.body!!.byteStream())
+        val lowU = u.substringBefore('?').lowercase()
+        val isSeg = SubEngine.enabled && resp.isSuccessful && req.requestHeaders["Range"] == null &&
+            (lowU.endsWith(".ts") || lowU.endsWith(".aac") || mime.contains("mp2t"))
+        val body: java.io.InputStream = if (isSeg) SubEngine.Tee(resp.body!!.byteStream(), u) else resp.body!!.byteStream()
+        return WebResourceResponse(mime, null, code, resp.message.ifEmpty { "OK" }, cors(extra), body)
     }
 
     /** مثل /check در proxy.py: لیست + (در صورت نیاز) زیرلیست + اولین تکه‌ی ویدیو. */

@@ -1,0 +1,316 @@
+package tv.javid.app
+
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import org.vosk.LibVosk
+import org.vosk.LogLevel
+import org.vosk.Model
+import org.vosk.Recognizer
+import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.nio.ByteOrder
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+/**
+ * زیرنویس فارسی داخل خود اپ:
+ * تکه‌های صوتی که پراکسی برای پخش می‌گیرد کپی می‌شوند ← رمزگشایی (MediaCodec) ← تشخیص گفتار آفلاین (Vosk)
+ * ← ترجمه‌ی رایگان گوگل به فارسی ← ارسال به صفحه (JavaScript).
+ */
+object SubEngine {
+    @Volatile var enabled = false
+    @Volatile var lang = "auto"
+    lateinit var dir: File
+    lateinit var cache: File
+    var emit: ((String) -> Unit)? = null
+
+    private val MODEL_URL = mapOf(
+        "en" to "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+        "es" to "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip"
+    )
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    private val models = HashMap<String, Model>()
+    private val exec = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(3), ThreadPoolExecutor.DiscardOldestPolicy()
+    )
+
+    private fun send(o: JSONObject) { emit?.invoke(o.toString()) }
+    private fun status(t: String) = send(JSONObject().put("type", "status").put("text", t))
+    private fun modelDir(l: String) = File(dir, "vosk-$l")
+    private fun langs() = if (lang == "auto") listOf("en", "es") else listOf(lang)
+
+    fun ready(l: String): Boolean =
+        (if (l == "auto") listOf("en", "es") else listOf(l)).all { File(modelDir(it), "conf").exists() }
+
+    fun start(l: String) {
+        lang = if (l in listOf("auto", "en", "es")) l else "auto"
+        Thread {
+            try {
+                LibVosk.setLogLevel(LogLevel.WARNINGS)
+                for (x in langs()) if (!File(modelDir(x), "conf").exists()) download(x)
+                enabled = true
+                status("زیرنویس فعال شد. صبر کن تا اولین جمله بیاید (چند ثانیه).")
+            } catch (e: Exception) {
+                enabled = false
+                status("دانلود/آماده‌سازی مدل شکست خورد: " + (e.message ?: e.javaClass.simpleName))
+            }
+        }.start()
+    }
+
+    fun stop() { enabled = false; exec.queue.clear() }
+
+    private fun download(l: String) {
+        val url = MODEL_URL[l] ?: return
+        val zip = File(cache, "vosk-$l.zip")
+        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw RuntimeException("دانلود مدل $l: HTTP ${r.code}")
+            val total = r.body!!.contentLength()
+            var done = 0L
+            var lastPct = -1
+            r.body!!.byteStream().use { ins ->
+                zip.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        if (total > 0) {
+                            val pct = (done * 100 / total).toInt()
+                            if (pct != lastPct && pct % 5 == 0) {
+                                lastPct = pct
+                                status("در حال دانلود مدل ${if (l == "en") "انگلیسی" else "اسپانیایی"}: $pct٪")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val dest = modelDir(l)
+        dest.deleteRecursively()
+        dest.mkdirs()
+        java.util.zip.ZipInputStream(zip.inputStream()).use { zin ->
+            while (true) {
+                val e = zin.nextEntry ?: break
+                val rel = e.name.substringAfter('/', "")   // پوشه‌ی بالایی داخل zip را حذف کن
+                if (rel.isEmpty() || rel.contains("..")) continue
+                val f = File(dest, rel)
+                if (e.isDirectory) f.mkdirs() else {
+                    f.parentFile?.mkdirs()
+                    f.outputStream().use { zin.copyTo(it) }
+                }
+            }
+        }
+        zip.delete()
+        status("مدل آماده شد.")
+    }
+
+    /** از پراکسی صدا زده می‌شود: یک تکه‌ی کامل از استریم. */
+    fun offer(key: String, bytes: ByteArray) {
+        if (!enabled) return
+        exec.execute {
+            try { process(key, bytes) } catch (e: Throwable) { status("خطا در زیرنویس: " + (e.message ?: e.javaClass.simpleName)) }
+        }
+    }
+
+    private fun model(l: String): Model? {
+        models[l]?.let { return it }
+        val d = modelDir(l)
+        if (!File(d, "conf").exists()) return null
+        return Model(d.absolutePath).also { models[l] = it }
+    }
+
+    private class Phrase(val t: Double, val text: String, val conf: Double)
+
+    private fun process(key: String, bytes: ByteArray) {
+        val f = File.createTempFile("seg", ".ts", cache)
+        try {
+            f.writeBytes(bytes)
+            val pcm = decode(f) ?: return
+            var bestLang = ""
+            var best: List<Phrase> = emptyList()
+            var bestScore = 0.0
+            for (l in langs()) {
+                val m = model(l) ?: continue
+                val ph = recognize(m, pcm)
+                val score = ph.sumOf { it.conf * it.text.split(' ').size }
+                if (score > bestScore) { bestScore = score; best = ph; bestLang = l }
+            }
+            if (best.isEmpty()) return
+            val items = JSONArray()
+            for (p in best) {
+                val fa = try { translate(p.text, bestLang) } catch (e: Exception) { p.text }
+                items.put(JSONObject().put("t", p.t).put("text", fa))
+            }
+            send(JSONObject().put("type", "seg").put("u", key).put("lang", bestLang).put("items", items))
+        } finally {
+            f.delete()
+        }
+    }
+
+    private fun recognize(m: Model, pcm: ShortArray): List<Phrase> {
+        val rec = Recognizer(m, 16000f)
+        rec.setWords(true)
+        val finals = ArrayList<String>()
+        var pos = 0
+        while (pos < pcm.size) {
+            val n = minOf(4000, pcm.size - pos)
+            if (rec.acceptWaveForm(pcm.copyOfRange(pos, pos + n), n)) finals.add(rec.result)
+            pos += n
+        }
+        finals.add(rec.finalResult)
+        rec.close()
+        val out = ArrayList<Phrase>()
+        for (s in finals) {
+            val j = JSONObject(s)
+            val text = j.optString("text").trim()
+            if (text.length < 2) continue
+            val words = j.optJSONArray("result")
+            var t = 0.0
+            var conf = 0.6
+            if (words != null && words.length() > 0) {
+                t = words.getJSONObject(0).optDouble("start", 0.0)
+                var sum = 0.0
+                for (i in 0 until words.length()) sum += words.getJSONObject(i).optDouble("conf", 0.6)
+                conf = sum / words.length()
+            }
+            out.add(Phrase(t, text, conf))
+        }
+        return out
+    }
+
+    private fun translate(text: String, sl: String): String {
+        val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
+            .addQueryParameter("client", "gtx").addQueryParameter("sl", sl)
+            .addQueryParameter("tl", "fa").addQueryParameter("dt", "t").addQueryParameter("q", text).build()
+        http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw RuntimeException("translate " + r.code)
+            val arr = JSONArray(r.body!!.string()).getJSONArray(0)
+            val sb = StringBuilder()
+            for (i in 0 until arr.length()) sb.append(arr.getJSONArray(i).optString(0))
+            return sb.toString().ifBlank { text }
+        }
+    }
+
+    /** MPEG-TS/AAC ← PCM مونو ۱۶ کیلوهرتز */
+    private fun decode(f: File): ShortArray? {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(f.absolutePath)
+            var idx = -1
+            var fmt: MediaFormat? = null
+            for (i in 0 until ex.trackCount) {
+                val tf = ex.getTrackFormat(i)
+                if (tf.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) { idx = i; fmt = tf; break }
+            }
+            if (idx < 0 || fmt == null) return null
+            ex.selectTrack(idx)
+            val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
+            codec.configure(fmt, null, null, 0)
+            codec.start()
+            var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var ch = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val info = MediaCodec.BufferInfo()
+            var mono = ShortArray(rate * 12)
+            var len = 0
+            var inDone = false
+            var outDone = false
+            val t0 = System.currentTimeMillis()
+            while (!outDone && System.currentTimeMillis() - t0 < 20000) {
+                if (!inDone) {
+                    val ii = codec.dequeueInputBuffer(10000)
+                    if (ii >= 0) {
+                        val buf = codec.getInputBuffer(ii)!!
+                        val n = ex.readSampleData(buf, 0)
+                        if (n < 0) {
+                            codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inDone = true
+                        } else {
+                            codec.queueInputBuffer(ii, 0, n, ex.sampleTime, 0)
+                            ex.advance()
+                        }
+                    }
+                }
+                val oi = codec.dequeueOutputBuffer(info, 10000)
+                if (oi >= 0) {
+                    val ob = codec.getOutputBuffer(oi)!!
+                    ob.position(info.offset)
+                    ob.limit(info.offset + info.size)
+                    val sb = ob.order(ByteOrder.nativeOrder()).asShortBuffer()
+                    val tmp = ShortArray(sb.remaining())
+                    sb.get(tmp)
+                    val frames = tmp.size / maxOf(ch, 1)
+                    if (len + frames > mono.size) mono = mono.copyOf(maxOf(mono.size * 2, len + frames))
+                    for (i in 0 until frames) {
+                        var acc = 0
+                        for (c in 0 until ch) acc += tmp[i * ch + c]
+                        mono[len++] = (acc / ch).toShort()
+                    }
+                    codec.releaseOutputBuffer(oi, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outDone = true
+                } else if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val nf = codec.outputFormat
+                    rate = nf.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    ch = nf.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                }
+            }
+            codec.stop()
+            codec.release()
+            if (len < rate / 2) return null
+            // تبدیل نرخ نمونه‌برداری به ۱۶۰۰۰ (درون‌یابی خطی)
+            val outLen = (len.toLong() * 16000 / rate).toInt()
+            val out = ShortArray(outLen)
+            val ratio = rate.toDouble() / 16000.0
+            for (i in 0 until outLen) {
+                val p = i * ratio
+                val a = p.toInt()
+                val b = minOf(a + 1, len - 1)
+                val fr = p - a
+                out[i] = (mono[a] * (1 - fr) + mono[b] * fr).toInt().toShort()
+            }
+            return out
+        } catch (e: Exception) {
+            return null
+        } finally {
+            ex.release()
+        }
+    }
+
+    /** جریانی که هنگام عبور به WebView یک کپی هم برای زیرنویس نگه می‌دارد. */
+    class Tee(src: InputStream, private val key: String) : FilterInputStream(src) {
+        private val buf = java.io.ByteArrayOutputStream()
+        private var sent = false
+        private var over = false
+
+        private fun add(b: ByteArray, o: Int, n: Int) {
+            if (over) return
+            if (buf.size() + n > 8_000_000) { over = true; return }
+            buf.write(b, o, n)
+        }
+
+        private fun finish() {
+            if (!sent && !over) { sent = true; offer(key, buf.toByteArray()) }
+        }
+
+        override fun read(): Int {
+            val c = super.read()
+            if (c < 0) finish() else add(byteArrayOf(c.toByte()), 0, 1)
+            return c
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = super.read(b, off, len)
+            if (n < 0) finish() else if (n > 0) add(b, off, n)
+            return n
+        }
+    }
+}

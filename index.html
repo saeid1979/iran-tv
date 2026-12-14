@@ -306,6 +306,7 @@ function play(c,direct){
   const url=direct?c.url:wrap(c);
   if(c.url.includes('.m3u8')&&window.Hls&&Hls.isSupported()){
     hls=new Hls({lowLatencyMode:true,manifestLoadingMaxRetry:1,levelLoadingMaxRetry:1,fragLoadingMaxRetry:1});
+    hookSubs(hls);
     hls.loadSource(url); hls.attachMedia(video);
     hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)bad(d)});
   }else{
@@ -354,7 +355,38 @@ async function subStart(){
     subQ.push(setTimeout(()=>showSub(d.text),hold*1000))};
   $('subBtn').textContent='🅰 زیرنویس فارسی (روشن)';
 }
-$('subBtn').onclick=()=>es?subStop():subStart();
+
+// ---- زیرنویس داخل اپ اندروید (تشخیص گفتار آفلاین Vosk + ترجمه) ----
+let appSub=false,segSubs={},segOrder=[],curSegKey=null,curSegT0=0,appTimers=[];
+function hookSubs(h){
+  if(!APP)return;
+  h.on(Hls.Events.FRAG_CHANGED,(_,d)=>{
+    if(!appSub)return;
+    appTimers.forEach(clearTimeout);appTimers=[];
+    let k=null;try{k=new URL(d.frag.url).searchParams.get('u')}catch{}
+    curSegKey=k;curSegT0=Date.now();
+    if(k&&segSubs[k])playSeg(segSubs[k],0)});
+  h.on(Hls.Events.LEVEL_LOADED,()=>{if(appSub&&!subDelayed)syncDelay(true)});
+}
+function playSeg(items,elapsed){
+  items.forEach(it=>{const d=it.t*1000-elapsed;if(d<-6000)return;
+    appTimers.push(setTimeout(()=>showSub(it.text),Math.max(0,d)))})}
+window.__subEvt=s=>{
+  let d;try{d=JSON.parse(s)}catch{return}
+  if(d.type==='status'){$('status').textContent=d.text;return}
+  if(d.type==='seg'){
+    segSubs[d.u]=d.items;segOrder.push(d.u);if(segOrder.length>40)delete segSubs[segOrder.shift()];
+    if(d.lang&&d.lang!==subLangShown){subLangShown=d.lang;$('status').textContent='زبان تشخیص‌داده‌شده: '+(LANGNAME[d.lang]||d.lang)}
+    if(d.u===curSegKey)playSeg(d.items,Date.now()-curSegT0)}};
+function subStartApp(){
+  const lang=$('subLang').value;
+  if(!JavidAndroid.modelsReady(lang)&&!confirm('برای زیرنویس روی گوشی، مدل تشخیص گفتار دانلود می‌شود (حدود ۴۰ مگابایت برای هر زبان؛ فقط یک‌بار). ادامه؟'))return;
+  appSub=true;JavidAndroid.start(lang);syncDelay(true);
+  $('subBtn').textContent='🅰 زیرنویس فارسی (روشن)'}
+function subStopApp(){
+  appSub=false;JavidAndroid.stop();appTimers.forEach(clearTimeout);appTimers=[];segSubs={};segOrder=[];
+  $('sub').innerHTML='';syncDelay(false);subLangShown='';$('subBtn').textContent='🅰 زیرنویس فارسی (خاموش)'}
+$('subBtn').onclick=()=>APP?(appSub?subStopApp():subStartApp()):(es?subStop():subStart());
 $('fsBtn').onclick=()=>{const w=$('vwrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen()};
 $('pxState').textContent=PROXY?'🟢 پراکسی فعال':'';
 $('vlcBtn').onclick=()=>{if(!cur)return;
@@ -395,7 +427,7 @@ $('relayBtn').onclick=()=>{
   $('relayBtn').textContent=relayOn?'🎞 حالت VLC (روشن)':'🎞 حالت VLC (ffmpeg)';
   if(cur)play(cur)};
 if(relayOn)$('relayBtn').textContent='🎞 حالت VLC (روشن)';
-if(APP){relayOn=false;['relayBtn','proxyBtn','subBtn','subLang','vlcBtn'].forEach(i=>{const e=$(i);if(e)e.style.display='none'})}
+if(APP){relayOn=false;['relayBtn','proxyBtn','vlcBtn'].forEach(i=>{const e=$(i);if(e)e.style.display='none'})}
 $('myAdd').onclick=()=>{
   const url=(prompt('آدرس استریم (معمولاً با .m3u8 تمام می‌شود):','')||'').trim();
   if(!/^https?:\/\//i.test(url))return;
