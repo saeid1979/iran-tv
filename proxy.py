@@ -1,19 +1,41 @@
-"""پراکسی محلی برای پخش‌کننده‌ی تلویزیون (فقط Python، بدون نصب چیز اضافه).
+"""JavidTv — جاوید تیوی
+پراکسی/رله‌ی محلی برای پخش‌کننده‌ی تلویزیون (فقط Python، بدون نصب چیز اضافه).
 
 اجرا:   python proxy.py
 بعد در مرورگر این لینک را یک بار باز کن:
    https://saeid1979.github.io/iran-tv/?proxy=http://localhost:8787
+یا (بهتر) خود برنامه را از همین پراکسی باز کن:  http://localhost:8787/
+
+حالت موبایل روی همان وای‌فای:  python proxy.py --lan   (آدرس را روی صفحه چاپ می‌کند)
 
 این برنامه فقط روی کامپیوتر خودت اجرا می‌شود (127.0.0.1) و چیزی روی اینترنت باز نمی‌کند.
 کار آن: درخواست را با IP خودت می‌گیرد و مشکل CORS / http را برطرف می‌کند.
 """
+import ipaddress
+import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8787
+HERE = os.path.dirname(os.path.abspath(__file__))
+LAN_ONLY_PRIVATE = False
+STATIC = {
+    'index.html': 'text/html; charset=utf-8',
+    'manifest.webmanifest': 'application/manifest+json',
+    'sw.js': 'application/javascript',
+    'icon-192.png': 'image/png',
+    'icon-512.png': 'image/png',
+    'icon.svg': 'image/svg+xml',
+}
 UA = 'Mozilla/5.0'
 
 
@@ -82,7 +104,7 @@ def relay_stop():
         shutil.rmtree(d, ignore_errors=True)
 
 
-def relay_start(url, ref, ua, port):
+def relay_start(url, ref, ua, base):
     relay_stop()
     d = tempfile.mkdtemp(prefix='irantv_')
     cmd = ['ffmpeg', '-loglevel', 'warning', '-nostdin']
@@ -119,7 +141,7 @@ def relay_start(url, ref, ua, port):
     for _ in range(60):  # حداکثر ۳۰ ثانیه صبر
         if os.path.exists(idx) and os.path.getsize(idx) > 0 and any(
                 f.endswith('.ts') for f in os.listdir(d)):
-            return {'ok': True, 'url': 'http://localhost:%d/relay/%d/index.m3u8' % (port, rid)}
+            return {'ok': True, 'url': '%s/relay/%d/index.m3u8' % (base, rid)}
         if proc.poll() is not None:
             break
         time.sleep(0.5)
@@ -171,16 +193,39 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if LAN_ONLY_PRIVATE:
+            try:
+                ip = ipaddress.ip_address(self.client_address[0].split('%')[0])
+                if not (ip.is_private or ip.is_loopback):
+                    self.send_response(403)
+                    self.end_headers()
+                    return
+            except ValueError:
+                pass
         q = urllib.parse.urlparse(self.path)
         p = urllib.parse.parse_qs(q.query)
         t = (p.get('u') or [''])[0]
+        name = 'index.html' if q.path in ('/', '/app') else q.path.lstrip('/')
+        if name in STATIC and not t:
+            fp = os.path.join(HERE, name)
+            if os.path.isfile(fp):
+                with open(fp, 'rb') as f:
+                    data = f.read()
+                self.send_response(200)
+                self._cors()
+                self.send_header('Content-Type', STATIC[name])
+                self.send_header('Cache-Control', 'no-cache')
+                self.end_headers()
+                self.wfile.write(data)
+                return
         if q.path == '/relay/start':
             import json as _json
             t0 = (p.get('u') or [''])[0]
             if not t0.lower().startswith(('http://', 'https://')):
                 res = {'ok': False, 'reason': 'آدرس نامعتبر'}
             else:
-                res = relay_start(t0, (p.get('r') or [''])[0], (p.get('ua') or [''])[0], PORT)
+                res = relay_start(t0, (p.get('r') or [''])[0], (p.get('ua') or [''])[0],
+                                  'http://' + self.headers.get('Host', 'localhost:%d' % PORT))
             self.send_response(200)
             self._cors()
             self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -296,9 +341,30 @@ class H(BaseHTTPRequestHandler):
                 pass
 
 
+def _lan_ips():
+    import socket
+    ips = set()
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(('10.255.255.255', 1))
+        ips.add(s.getsockname()[0])
+        s.close()
+    except Exception:
+        pass
+    return sorted(ips)
+
+
 if __name__ == '__main__':
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
-    print('Proxy running on http://localhost:%d  (Ctrl+C to stop)' % PORT)
+    lan = '--lan' in sys.argv
+    LAN_ONLY_PRIVATE = lan
+    srv = ThreadingHTTPServer(('0.0.0.0' if lan else '127.0.0.1', PORT), H)
+    print('=== JavidTv ===')
+    print('Local:   http://localhost:%d/' % PORT)
+    if lan:
+        for ip in _lan_ips():
+            print('Phone (same Wi-Fi):   http://%s:%d/' % (ip, PORT))
+        print('Only devices on your home network (private IPs) are allowed. Do not use on public Wi-Fi.')
+    print('Keep this window open. Ctrl+C to stop.')
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

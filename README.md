@@ -1,4 +1,15 @@
-# iran-tv
+# JavidTv — جاوید تیوی
+
+پخش زنده‌ی تلویزیون ایران و جهان (رایگان). سایت: https://saeid1979.github.io/iran-tv/
+
+**بسته‌ی آماده (ویندوز + موبایل):** [JavidTv-package.zip](https://github.com/saeid1979/iran-tv/raw/main/JavidTv-package.zip) — راهنمای فارسی داخل بسته (`README-FA.html`).
+
+- ویندوز: `start.bat`
+- گوشی روی همان وای‌فای: `start-phone-wifi.bat`
+- اندروید بدون کامپیوتر: `termux-start.sh` (Termux)
+
+---
+
 
 پخش‌کننده‌ی وب شبکه‌های تلویزیونی بر پایه‌ی لیست‌های عمومی iptv-org.
 

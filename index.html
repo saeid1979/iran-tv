@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>تلویزیون ایران</title>
+<title>JavidTv — جاوید تیوی</title>
+<meta name="theme-color" content="#1e40af">
+<meta name="application-name" content="JavidTv">
+<meta name="apple-mobile-web-app-title" content="JavidTv">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 <style>
   :root{--bg:#0f1115;--card:#1a1d24;--line:#2a2e38;--txt:#e8eaee;--mut:#8b919e;--acc:#3b82f6}
@@ -37,7 +45,7 @@
 </head>
 <body>
 <header>
-  <h1>📺 تلویزیون ایران</h1>
+  <h1 style="display:flex;align-items:center;gap:10px"><img src="icon-192.png" alt="" width="34" height="34" style="border-radius:9px"><span>JavidTv <small style="color:var(--mut);font-weight:normal;font-size:13px">جاوید تیوی</small></span></h1>
   <input id="q" placeholder="جستجوی کانال…">
   <select id="src"></select>
   <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐</button>
@@ -161,7 +169,8 @@ const esc=s=>s.replace(/[&<>"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&qu
 (()=>{const p=new URLSearchParams(location.search).get('proxy');
   if(p!==null){p?localStorage.setItem('proxy',JSON.stringify(p)):localStorage.removeItem('proxy');
     history.replaceState(null,'',location.pathname);}})();
-const PROXY=(ls('proxy','')||'').replace(/\/+$/,'');
+const SELF=location.protocol==='http:'&&!/github\.io$/.test(location.hostname);
+const PROXY=SELF?location.origin:(ls('proxy','')||'').replace(/\/+$/,'');
 const wrap=c=>PROXY?PROXY+'/?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):''):c.url;
 function why(c,d){
   if(!PROXY&&location.protocol==='https:'&&c.url.startsWith('http:'))
@@ -338,5 +347,6 @@ $('src').onchange=()=>{localStorage.setItem('lastSrc',JSON.stringify($('src').va
 buildSources();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
+<footer style="text-align:center;color:var(--mut);font-size:12px;padding:18px">JavidTv · جاوید تیوی</footer>
 </body>
 </html>
