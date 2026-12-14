@@ -133,6 +133,27 @@ def relay_start(url, ref, ua, port):
     return {'ok': False, 'reason': msg}
 
 
+def ffmpeg_check(url, ref, ua):
+    """مثل رله: با خود ffmpeg چند ثانیه از استریم را می‌خواند. اگر خطا ندهد سالم است."""
+    cmd = ['ffmpeg', '-loglevel', 'error', '-nostdin']
+    if ua:
+        cmd += ['-user_agent', ua]
+    if ref:
+        cmd += ['-headers', 'Referer: %s\r\n' % ref]
+    cmd += ['-rw_timeout', '10000000', '-i', url, '-t', '3', '-map', '0:v:0?', '-map', '0:a:0?',
+            '-c', 'copy', '-f', 'null', '-']
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=25)
+    except FileNotFoundError:
+        return {'ok': False, 'reason': 'ffmpeg پیدا نشد'}
+    except subprocess.TimeoutExpired:
+        return {'ok': False, 'reason': 'تایم‌اوت (۲۵ ثانیه)'}
+    if r.returncode == 0:
+        return {'ok': True, 'reason': ''}
+    lines = [l.strip() for l in r.stderr.decode('utf-8', 'replace').splitlines() if l.strip()]
+    return {'ok': False, 'reason': (lines[-1] if lines else 'خطای ffmpeg')[:120]}
+
+
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.0'
 
@@ -190,6 +211,16 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-cache')
             self.end_headers()
             self.wfile.write(data)
+            return
+        if q.path == '/fcheck' and t.lower().startswith(('http://', 'https://')):
+            import json as _json
+            res = _json.dumps(ffmpeg_check(t, (p.get('r') or [''])[0], (p.get('ua') or [''])[0]),
+                              ensure_ascii=False).encode('utf-8')
+            self.send_response(200)
+            self._cors()
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.end_headers()
+            self.wfile.write(res)
             return
         if q.path == '/check' and t.lower().startswith(('http://', 'https://')):
             import json as _json

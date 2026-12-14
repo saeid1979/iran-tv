@@ -255,7 +255,7 @@ async function testAll(){
     while(testing&&i<list.length){
       const c=list[i++];
       try{
-        const u=PROXY+'/check?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):'');
+        const u=PROXY+(relayOn?'/fcheck':'/check')+'?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):'');
         const j=await (await fetch(u)).json();
         c.ok=!!j.ok; c.why=j.reason; c.dead=!j.ok;
       }catch{c.ok=false;c.dead=true}
@@ -264,7 +264,7 @@ async function testAll(){
       if(done%5===0)render();
     }
   };
-  await Promise.all(Array.from({length:6},worker));
+  await Promise.all(Array.from({length:relayOn?3:6},worker));
   testing=false;$('testBtn').textContent='🔎 تست کانال‌ها';render();
   $('count').textContent=channels.length+' کانال — سالم: '+channels.filter(c=>c.ok).length;
 }
