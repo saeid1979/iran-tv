@@ -128,7 +128,7 @@
       <button id="vlcBtn">▶ باز کردن در VLC</button>
       <button id="copyBtn">🔗 کپی لینک</button>
       <button id="dlBtn">⬇ دانلود M3U</button>
-      <select id="subLang" title="زبان صدای کانال"><option value="en">صدا: انگلیسی</option><option value="es">صدا: اسپانیایی</option></select>
+      <select id="subLang" title="زبان صدای کانال (خودکار: انگلیسی یا اسپانیایی را خودش تشخیص می‌دهد)"><option value="auto">صدا: خودکار</option><option value="en">صدا: انگلیسی</option><option value="es">صدا: اسپانیایی</option></select>
       <button id="subBtn">🅰 زیرنویس فارسی (خاموش)</button>
       <button id="proxyBtn">⚙ پراکسی</button>
     </div>
@@ -315,9 +315,26 @@ function play(c,direct){
   render();
 }
 const SUBS='http://localhost:8788';
+const SUBDELAY=15;            // پخش را این‌قدر ثانیه از زنده عقب می‌اندازیم تا زیرنویس همزمان برسد
+let subDelayed=false,subQ=[],subLangShown='';
+const LANGNAME={en:'انگلیسی',es:'اسپانیایی'};
+function syncDelay(on){
+  subDelayed=false;
+  if(!hls)return;
+  try{
+    if(on){hls.config.liveSyncDuration=SUBDELAY;hls.config.liveMaxLatencyDuration=SUBDELAY+20;
+      const p=hls.liveSyncPosition;
+      if(p&&isFinite(p)){video.currentTime=p;subDelayed=true}
+    }else{
+      hls.config.liveSyncDuration=undefined;hls.config.liveMaxLatencyDuration=undefined;
+      const p=hls.liveSyncPosition;if(p&&isFinite(p))video.currentTime=p;
+    }
+  }catch{}
+}
 function showSub(t){const e=$('sub');e.innerHTML='<span></span>';e.firstChild.textContent=t;
-  clearTimeout(subTimer);subTimer=setTimeout(()=>{e.innerHTML=''},9000)}
+  clearTimeout(subTimer);subTimer=setTimeout(()=>{e.innerHTML=''},7500)}
 function subStop(){if(es){es.close();es=null}$('sub').innerHTML='';
+  subQ.forEach(clearTimeout);subQ=[];syncDelay(false);subLangShown='';
   fetch(SUBS+'/stop').catch(()=>{});$('subBtn').textContent='🅰 زیرنویس فارسی (خاموش)'}
 async function subStart(){
   if(!cur)return;
@@ -327,9 +344,14 @@ async function subStart(){
       +(cur.ref?'&r='+encodeURIComponent(cur.ref):'')+(cur.ua?'&ua='+encodeURIComponent(cur.ua):''));
     if(!r.ok)throw 0;
   }catch{$('status').textContent='subs.py در حال اجرا نیست. اول در CMD بزن: python subs.py';return}
+  syncDelay(true);
   es=new EventSource(SUBS+'/events');
   es.onmessage=ev=>{const d=JSON.parse(ev.data);
-    if(d.type==='status')$('status').textContent=d.text; else showSub(d.text)};
+    if(d.type==='status'){$('status').textContent=d.text;return}
+    if(d.lang&&d.lang!==subLangShown){subLangShown=d.lang;$('status').textContent='زبان تشخیص‌داده‌شده: '+(LANGNAME[d.lang]||d.lang)}
+    // اگر پخش عقب‌تر از زنده است، زیرنویس را تا لحظه‌ی شنیده‌شدن همان جمله نگه می‌داریم
+    const hold=subDelayed?Math.max(0,SUBDELAY-(d.chunk||5)-(d.lag||0)):0;
+    subQ.push(setTimeout(()=>showSub(d.text),hold*1000))};
   $('subBtn').textContent='🅰 زیرنویس فارسی (روشن)';
 }
 $('subBtn').onclick=()=>es?subStop():subStart();

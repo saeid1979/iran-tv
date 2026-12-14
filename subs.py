@@ -9,7 +9,9 @@
     python subs.py --model base    # سریع‌تر، دقت کمتر
 بار اول مدل دانلود می‌شود (small حدود ۴۶۰ مگابایت).
 
-بعد در سایت یک کانال انتخاب کن، زبان صدا را مشخص کن و «زیرنویس فارسی» را بزن.
+بعد در سایت یک کانال انتخاب کن و «زیرنویس فارسی» را بزن. زبان صدا (انگلیسی یا اسپانیایی)
+به‌صورت خودکار تشخیص داده می‌شود و می‌تواند وسط برنامه هم عوض شود.
+برای همزمانی، سایت پخش ویدیو را حدود ۱۵ ثانیه عقب می‌اندازد تا زیرنویس دقیقاً هنگام شنیدن جمله برسد.
 
 روش کار: ffmpeg صدای استریم را می‌گیرد، Whisper آن را به متن تبدیل می‌کند،
 متن با مترجم رایگان گوگل (deep-translator) فارسی می‌شود و به سایت فرستاده می‌شود.
@@ -26,19 +28,36 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SR = 16000
-CHUNK_SEC = 6
+CHUNK_SEC = 5
+DETECT_EVERY = 6   # هر چند تکه یک بار زبان دوباره تشخیص داده شود
 
 ARGS = None
 cond = threading.Condition()
 S = {'gen': 0, 'proc': None, 'events': [], 'next_id': 1}
 
 
-def push(kind, text):
+def push(kind, text, **extra):
     with cond:
-        S['events'].append({'id': S['next_id'], 'type': kind, 'text': text})
+        ev = {'id': S['next_id'], 'type': kind, 'text': text}
+        ev.update(extra)
+        S['events'].append(ev)
         S['next_id'] += 1
         S['events'] = S['events'][-100:]
         cond.notify_all()
+
+
+def pick_en_es(info, fallback):
+    """از نتیجه‌ی تشخیص زبان Whisper، فقط بین انگلیسی و اسپانیایی انتخاب می‌کند."""
+    lang = getattr(info, 'language', None)
+    if lang in ('en', 'es'):
+        return lang
+    probs = getattr(info, 'all_language_probs', None)
+    if probs:
+        d = dict(probs)
+        pe, ps = d.get('en', 0), d.get('es', 0)
+        if pe or ps:
+            return 'en' if pe >= ps else 'es'
+    return fallback
 
 
 def stop_session():
@@ -75,7 +94,7 @@ def run_session(url, lang, ref, ua, gen):
         except Exception as e:
             push('status', 'بارگذاری مدل شکست خورد: %s' % e)
             return
-        tr = GoogleTranslator(source=lang, target='fa')
+        tr = GoogleTranslator(source='auto', target='fa')
         if not alive():
             return
 
@@ -111,39 +130,53 @@ def run_session(url, lang, ref, ua, gen):
             buf = proc.stdout.read(size)
             if not buf or len(buf) < SR:  # پایان یا کمتر از ۰٫۵ ثانیه
                 break
-            q.put(buf)
+            q.put((buf, time.time()))
         q.put(None)
 
     threading.Thread(target=reader, daemon=True).start()
 
     n = 0
+    auto = (lang == 'auto')
+    locked = None if auto else lang
+    since = 0
     while alive():
-        buf = q.get()
+        item = q.get()
         # اگر عقب افتادیم، تکه‌های قدیمی را رد کن تا زنده بمانیم
-        while buf is not None and q.qsize() > 2:
-            buf = q.get()
-        if buf is None:
+        while item is not None and q.qsize() > 2:
+            item = q.get()
+        if item is None:
             break
+        buf, t_read = item
         try:
+            used = locked
             if ARGS.fake:
                 n += 1
                 text = 'خط آزمایشی شماره %d' % n
+                used = used or ('en' if n % 2 else 'es')
             else:
                 import numpy as np
                 audio = np.frombuffer(buf, dtype=np.int16).astype(np.float32) / 32768.0
-                segs, _ = model.transcribe(
-                    audio, language=lang, beam_size=1, vad_filter=True,
-                    condition_on_previous_text=False)
-                parts = [s.text.strip() for s in segs if s.no_speech_prob < 0.6]
+                detect = auto and (locked is None or since % DETECT_EVERY == 0)
+                since += 1
+                kw = dict(beam_size=1, vad_filter=True, condition_on_previous_text=False)
+                segs, info = model.transcribe(audio, language=None if detect else locked, **kw)
+                if detect:
+                    picked = pick_en_es(info, locked or 'en')
+                    if getattr(info, 'language', None) != picked:  # زبان دیگری تشخیص داده شد؛ فقط en/es
+                        segs, info = model.transcribe(audio, language=picked, **kw)
+                    used = picked
+                parts = [x.text.strip() for x in segs if x.no_speech_prob < 0.6]
                 src_text = ' '.join(p for p in parts if p).strip()
                 if len(src_text) < 2:
                     continue
+                if detect:
+                    locked = used
                 try:
                     text = tr.translate(src_text) or src_text
                 except Exception:
                     text = src_text  # اگر مترجم قطع بود، متن اصلی را نشان بده
             if alive():
-                push('sub', text)
+                push('sub', text, lag=round(time.time() - t_read, 2), chunk=CHUNK_SEC, lang=used)
         except Exception as e:
             push('status', 'خطا در پردازش: %s' % e)
     if alive():
@@ -179,8 +212,8 @@ class H(BaseHTTPRequestHandler):
         q = urllib.parse.parse_qs(u.query)
         if u.path == '/start':
             url = (q.get('u') or [''])[0]
-            lang = (q.get('lang') or ['en'])[0]
-            if not url.lower().startswith(('http://', 'https://')) or lang not in ('en', 'es'):
+            lang = (q.get('lang') or ['auto'])[0]
+            if not url.lower().startswith(('http://', 'https://')) or lang not in ('auto', 'en', 'es'):
                 self.send_response(400)
                 self._cors()
                 self.end_headers()
