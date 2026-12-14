@@ -1,0 +1,48 @@
+name: Build JavidTv APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - 'icon-192.png'
+      - 'icon.svg'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Copy web app into the APK
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html icon-192.png icon.svg android/app/src/main/assets/
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build release APK
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk JavidTv.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JavidTv-apk
+          path: JavidTv.apk
+      - name: Publish to Releases (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: JavidTv APK (latest)
+          body: "آخرین نسخه‌ی اپ اندروید JavidTv. فایل JavidTv.apk را دانلود و نصب کن."
+          files: JavidTv.apk
+          make_latest: true
