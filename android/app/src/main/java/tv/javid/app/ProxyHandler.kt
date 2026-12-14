@@ -135,7 +135,7 @@ object ProxyHandler {
             }
             res(true, "")
         } catch (e: Exception) {
-            res(false, "خطای اتصال")
+            res(false, "خطای اتصال: " + (e.javaClass.simpleName) + " " + (e.message ?: "").take(60))
         }
     }
 }

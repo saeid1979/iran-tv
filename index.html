@@ -329,7 +329,16 @@ function play(c,direct){
   if(hls){hls.destroy();hls=null}
   video.removeAttribute('src');
   const ok=()=>$('status').textContent='پخش زنده';
-  const bad=d=>{
+  const bad=async d=>{
+    if(APP){ // در اپ پراکسی داخلی است؛ حالت مستقیم بی‌معنی است. دلیل واقعی را از /check بگیر
+      $('status').textContent='در حال بررسی دلیل خطا…';c.dead=true;render();
+      let why2='';
+      try{const r=await fetch(PROXY+'/check?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):''));const j=await r.json();why2=j.ok?'سرور جواب داد ولی پخش‌کننده نتوانست باز کند (فرمت/قطع‌شدن).':(j.reason||'')}catch{}
+      const m=/HTTP 40[13]|HTTP 451/.test(why2)?'سرور استریم دسترسی را رد کرد ('+why2+'): معمولاً محدودیت جغرافیایی (فقط IP ایران) یا فقط برای سایت/اپ خودش. این آدرس از جای تو باز نمی‌شود.'
+        :/HTTP 404|HTTP 410/.test(why2)?'این لینک دیگر وجود ندارد ('+why2+').'
+        :/اتصال/.test(why2)?'به سرور استریم وصل نشد ('+why2+'): سرور از این شبکه/کشور جواب نمی‌دهد یا قطع است.'
+        :(why2||'این استریم الان کار نمی‌کند.');
+      $('status').textContent=m;return}
     if(PROXY&&!direct){c._perr=(d&&d.response&&d.response.code)||'خطای اتصال';$('status').textContent='پراکسی خطا داد ('+c._perr+')، تلاش مستقیم…';return play(c,true)}
     $('status').textContent=why(c,d)+(c._perr?'  [نتیجه‌ی پراکسی: '+c._perr+'؛ نتیجه‌ی مستقیم: '+((d&&d.response&&d.response.code)||'CORS/اتصال')+']':'');
     c.dead=true;render()};
