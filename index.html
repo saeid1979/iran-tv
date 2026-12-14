@@ -121,6 +121,11 @@ async function load(url){
       if(isCustom&&txt){try{localStorage.setItem('customCache',txt)}catch{}}
     }
     channels=parseM3U(txt);
+    if(!channels.length&&isCustom&&/#EXT-X-/.test(txt)&&!/#EXTINF/.test(txt)){
+      const nm=(prompt('این آدرس یک کانال تکی است، نه لیست. اسم کانال:','')||'').trim()||url.slice(0,40);
+      mine=mine.filter(m=>m.url!==url);mine.unshift({name:nm,url,logo:'',group:'کانال من'});saveMine();
+      localStorage.removeItem('customSrc');localStorage.removeItem('customCache');
+      localStorage.setItem('lastSrc',JSON.stringify('my://'));location.reload();return}
   }catch{channels=[];$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">لیست لود نشد. چند دلیل ممکن: آدرس باید خود فایل M3U باشد (نه لینک یک کانال)، سرور آن فایل اجازه‌ی خواندن از مرورگر را نمی‌دهد (CORS)، یا آدرس با http شروع می‌شود. اگر پراکسی محلی (proxy.py) را اجرا کرده باشی، این مشکل حل می‌شود. یا فایل را دانلود کن و با دکمه‌ی «باز کردن فایل M3U از کامپیوتر» باز کن.</div>';return}
   if(!channels.length){$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">فایل خوانده شد ولی کانالی توش پیدا نشد. فایل M3U باید با #EXTM3U شروع شود و هر کانال یک خط #EXTINF و زیرش یک آدرس داشته باشد.</div>';return}
   render();
