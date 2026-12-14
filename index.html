@@ -173,8 +173,11 @@ async function playRelay(c){
   if(hls){hls.destroy();hls=null}video.removeAttribute('src');render();
   let j;
   try{
-    j=await (await fetch(PROXY+'/relay/start?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):''))).json();
-  }catch{$('status').textContent='رله جواب نداد. proxy.py جدید را اجرا کن (و ffmpeg نصب باشد).';return}
+    const r=await fetch(PROXY+'/relay/start?u='+encodeURIComponent(c.url)+(c.ref?'&r='+encodeURIComponent(c.ref):'')+(c.ua?'&ua='+encodeURIComponent(c.ua):''));
+    const t=await r.text();
+    try{j=JSON.parse(t)}catch{
+      $('status').textContent='رله: پاسخ proxy.py JSON نبود (کد '+r.status+') → نسخه‌ی قدیمی proxy.py هنوز اجراست. پاسخ: '+t.slice(0,80).replace(/\s+/g,' ');return}
+  }catch(e){$('status').textContent='رله: اتصال به '+PROXY+' برقرار نشد ('+(e&&e.message||e)+'). یا proxy.py اجرا نیست، یا Chrome اجازه‌ی «Local network» را نداده، یا آدرس پراکسی اشتباه است.';return}
   if(cur!==c)return;
   if(!j.ok){$('status').textContent='رله: '+j.reason;c.dead=true;render();return}
   hls=new Hls();hls.loadSource(j.url);hls.attachMedia(video);
