@@ -58,6 +58,8 @@
   .now{padding:10px 14px;background:var(--card);display:flex;gap:8px;align-items:center}
   .info{display:block;padding:10px 14px 4px;background:var(--bg2)}
   .info #title{display:block;font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #subDiag{display:block;color:#7dd3fc;font-size:11.5px;line-height:1.6;direction:rtl}
+  #subDiag:empty{display:none}
   #status{display:block;color:var(--mut);font-size:12.5px;line-height:1.7;margin-top:2px;max-height:4.6em;overflow:auto}
   #tools{display:none;gap:8px;overflow-x:auto;padding:8px 14px 12px;background:var(--bg2);scrollbar-width:none}
   #tools::-webkit-scrollbar{display:none}
@@ -142,7 +144,7 @@
 <main>
   <section class="player">
     <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div><div id="gest"></div><div id="gtip"></div></div>
-    <div class="info"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
+    <div class="info"><b id="title">یه کانال انتخاب کن</b><span id="status"></span><span id="subDiag"></span></div>
     <div id="tools">
       <button id="prevBtn" title="کانال قبلی">⏮</button>
       <button id="nextBtn" title="کانال بعدی">⏭</button>
@@ -422,6 +424,7 @@ async function subStart(){
   es=new EventSource(SUBS+'/events');
   es.onmessage=ev=>{const d=JSON.parse(ev.data);
     if(d.type==='status'){$('status').textContent=d.text;return}
+  if(d.type==='diag'){$('subDiag').textContent=d.text;return}
     if(d.lang&&d.lang!==subLangShown){subLangShown=d.lang;$('status').textContent='زبان تشخیص‌داده‌شده: '+(LANGNAME[d.lang]||d.lang)}
     // اگر پخش عقب‌تر از زنده است، زیرنویس را تا لحظه‌ی شنیده‌شدن همان جمله نگه می‌داریم
     const hold=subDelayed?Math.max(0,SUBDELAY-(d.chunk||5)-(d.lag||0)):0;
@@ -458,7 +461,7 @@ function subStartApp(){
   $('subBtn').textContent='🅰 زیرنویس فارسی (روشن)'}
 function subStopApp(){
   appSub=false;JavidAndroid.stop();appTimers.forEach(clearTimeout);appTimers=[];segSubs={};segOrder=[];
-  $('sub').innerHTML='';syncDelay(false);subLangShown='';$('subBtn').textContent='🅰 زیرنویس فارسی (خاموش)'}
+  $('sub').innerHTML='';$('subDiag').textContent='';syncDelay(false);subLangShown='';$('subBtn').textContent='🅰 زیرنویس فارسی (خاموش)'}
 $('subBtn').onclick=()=>APP?(appSub?subStopApp():subStartApp()):(es?subStop():subStart());
 $('fsBtn').onclick=()=>{const w=$('vwrap');document.fullscreenElement?document.exitFullscreen():w.requestFullscreen()};
 $('pxState').textContent=PROXY?'🟢 پراکسی فعال':'';

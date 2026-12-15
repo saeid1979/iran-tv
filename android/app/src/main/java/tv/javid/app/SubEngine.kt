@@ -53,6 +53,20 @@ object SubEngine {
         1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(3), ThreadPoolExecutor.DiscardOldestPolicy()
     )
 
+    // شمارنده‌ها برای عیب‌یابی روی گوشی (در صفحه زیر وضعیت نشان داده می‌شود)
+    @Volatile private var nOffer = 0
+    @Volatile private var nDecOk = 0
+    @Volatile private var nDecFail = 0
+    @Volatile private var nPhr = 0
+    @Volatile private var nTrErr = 0
+    @Volatile private var nSkip = 0
+    @Volatile private var lastSkip = ""
+    private fun diag() = send(JSONObject().put("type", "diag").put("text",
+        "زیرنویس: تکه‌ها $nOffer | رمزگشایی ✓$nDecOk ✗$nDecFail | جمله‌ها $nPhr | خطای ترجمه $nTrErr" +
+            (if (nSkip > 0) " | ردشده $nSkip ($lastSkip)" else "")))
+    fun resetDiag() { nOffer = 0; nDecOk = 0; nDecFail = 0; nPhr = 0; nTrErr = 0; nSkip = 0; lastSkip = "" }
+    fun skipped(what: String) { nSkip++; lastSkip = what; diag() }
+
     private fun send(o: JSONObject) { emit?.invoke(o.toString()) }
     private fun status(t: String) = send(JSONObject().put("type", "status").put("text", t))
     private fun modelDir(l: String) = File(dir, "vosk-$l")
@@ -62,6 +76,7 @@ object SubEngine {
         (if (l == "auto") listOf("en", "es") else listOf(l)).all { File(modelDir(it), "conf").exists() }
 
     fun start(l: String) {
+        resetDiag()
         lang = if (l == "auto" || MODEL_URL.containsKey(l)) l else "auto"
         Thread {
             try {
@@ -145,7 +160,10 @@ object SubEngine {
         val f = File.createTempFile("seg", ".ts", cache)
         try {
             f.writeBytes(bytes)
-            val pcm = decode(f) ?: return
+            nOffer++
+            val pcm = decode(f)
+            if (pcm == null) { nDecFail++; diag(); return }
+            nDecOk++
             var bestLang = ""
             var best: List<Phrase> = emptyList()
             var bestScore = 0.0
@@ -155,12 +173,14 @@ object SubEngine {
                 val score = ph.sumOf { it.conf * it.text.split(' ').size }
                 if (score > bestScore) { bestScore = score; best = ph; bestLang = l }
             }
-            if (best.isEmpty()) return
+            if (best.isEmpty()) { diag(); return }
+            nPhr += best.size
             val items = JSONArray()
             for (p in best) {
-                val fa = try { translate(p.text, bestLang) } catch (e: Exception) { p.text }
+                val fa = try { translate(p.text, bestLang) } catch (e: Exception) { nTrErr++; p.text }
                 items.put(JSONObject().put("t", p.t).put("text", fa))
             }
+            diag()
             send(JSONObject().put("type", "seg").put("u", key).put("lang", bestLang).put("items", items))
         } finally {
             f.delete()

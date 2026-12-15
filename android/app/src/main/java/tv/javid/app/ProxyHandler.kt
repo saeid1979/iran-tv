@@ -99,6 +99,10 @@ object ProxyHandler {
         val lowU = u.substringBefore('?').lowercase()
         val isSeg = SubEngine.enabled && resp.isSuccessful && req.requestHeaders["Range"] == null &&
             (lowU.endsWith(".ts") || lowU.endsWith(".aac") || mime.contains("mp2t"))
+        if (SubEngine.enabled && resp.isSuccessful && !isSeg && req.requestHeaders["Range"] == null &&
+            (mime.startsWith("video/") || mime.startsWith("audio/") || mime.contains("octet") || lowU.endsWith(".m4s") || lowU.endsWith(".mp4") || lowU.endsWith(".cmfa") || lowU.endsWith(".cmfv"))) {
+            SubEngine.skipped(lowU.substringAfterLast('.').take(5) + " " + mime.take(20))
+        }
         val body: java.io.InputStream = if (isSeg) SubEngine.Tee(resp.body!!.byteStream(), u) else resp.body!!.byteStream()
         return WebResourceResponse(mime, null, code, resp.message.ifEmpty { "OK" }, cors(extra), body)
     }
