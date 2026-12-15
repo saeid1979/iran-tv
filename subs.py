@@ -213,7 +213,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/start':
             url = (q.get('u') or [''])[0]
             lang = (q.get('lang') or ['auto'])[0]
-            if not url.lower().startswith(('http://', 'https://')) or lang not in ('auto', 'en', 'es'):
+            if not url.lower().startswith(('http://', 'https://')) or lang not in ('auto', 'en', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'tr', 'ar'):
                 self.send_response(400)
                 self._cors()
                 self.end_headers()

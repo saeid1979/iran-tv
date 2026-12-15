@@ -34,7 +34,17 @@ object SubEngine {
 
     private val MODEL_URL = mapOf(
         "en" to "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
-        "es" to "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip"
+        "es" to "https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip",
+        "fr" to "https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip",
+        "de" to "https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip",
+        "it" to "https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip",
+        "pt" to "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip",
+        "ru" to "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip",
+        "tr" to "https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip"
+    )
+    private val NAMES = mapOf(
+        "en" to "انگلیسی", "es" to "اسپانیایی", "fr" to "فرانسوی", "de" to "آلمانی",
+        "it" to "ایتالیایی", "pt" to "پرتغالی", "ru" to "روسی", "tr" to "ترکی"
     )
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
@@ -52,7 +62,7 @@ object SubEngine {
         (if (l == "auto") listOf("en", "es") else listOf(l)).all { File(modelDir(it), "conf").exists() }
 
     fun start(l: String) {
-        lang = if (l in listOf("auto", "en", "es")) l else "auto"
+        lang = if (l == "auto" || MODEL_URL.containsKey(l)) l else "auto"
         Thread {
             try {
                 LibVosk.setLogLevel(LogLevel.WARNINGS)
@@ -88,7 +98,7 @@ object SubEngine {
                             val pct = (done * 100 / total).toInt()
                             if (pct != lastPct && pct % 5 == 0) {
                                 lastPct = pct
-                                status("در حال دانلود مدل ${if (l == "en") "انگلیسی" else "اسپانیایی"}: $pct٪")
+                                status("در حال دانلود مدل ${NAMES[l] ?: l}: $pct٪")
                             }
                         }
                     }
