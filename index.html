@@ -381,7 +381,7 @@ function play(c,direct){
   const url=direct?c.url:wrap(c);
   if(c.url.includes('.m3u8')&&window.Hls&&Hls.isSupported()){
     hls=new Hls({lowLatencyMode:true,manifestLoadingMaxRetry:1,levelLoadingMaxRetry:1,fragLoadingMaxRetry:1});
-    hookSubs(hls);hookQuality(hls);
+    hookSubs(hls);hookQuality(hls);hookCaps(hls);
     hls.loadSource(url); hls.attachMedia(video);
     hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)bad(d)});
   }else{
@@ -441,7 +441,7 @@ function hookSubs(h){
     appTimers.forEach(clearTimeout);appTimers=[];
     let k=null;try{k=new URL(d.frag.url).searchParams.get('u')}catch{}
     curSegKey=k;curSegT0=Date.now();
-    if(k&&segSubs[k])playSeg(segSubs[k],0)});
+    if(k&&segSubs[k]&&!capsSeen)playSeg(segSubs[k],0)});
   h.on(Hls.Events.LEVEL_LOADED,()=>{if(appSub&&!subDelayed)syncDelay(true)});
 }
 function playSeg(items,elapsed){
@@ -453,7 +453,7 @@ window.__subEvt=s=>{
   if(d.type==='seg'){
     segSubs[d.u]=d.items;segOrder.push(d.u);if(segOrder.length>40)delete segSubs[segOrder.shift()];
     if(d.lang&&d.lang!==subLangShown){subLangShown=d.lang;$('status').textContent='زبان تشخیص‌داده‌شده: '+(LANGNAME[d.lang]||d.lang)}
-    if(d.u===curSegKey)playSeg(d.items,Date.now()-curSegT0)}};
+    if(d.u===curSegKey&&!capsSeen)playSeg(d.items,Date.now()-curSegT0)}};
 function subStartApp(){
   const lang=$('subLang').value;
   if(!JavidAndroid.modelsReady(lang)&&!confirm('برای زیرنویس روی گوشی، مدل تشخیص گفتار دانلود می‌شود (حدود ۴۰ مگابایت برای هر زبان؛ فقط یک‌بار). ادامه؟'))return;
@@ -701,6 +701,34 @@ $('subSz').onclick=()=>{subSt.s=(subSt.s+1)%SZ.length;subApply();showSub('نمو
 $('subCol').onclick=()=>{subSt.c=(subSt.c+1)%COL.length;subApply();showSub('نمونه‌ی زیرنویس فارسی')};
 $('subBg').onclick=()=>{subSt.b=(subSt.b+1)%BG.length;subApply();showSub('نمونه‌ی زیرنویس فارسی')};
 subApply();
+
+// ---- زیرنویس خودِ کانال (WebVTT / CEA-608) ← ترجمه‌ی فوری به فارسی (بدون تشخیص گفتار، بدون تأخیر) ----
+let capsSeen=false;const trCache=new Map();
+async function trFa(t){
+  if(trCache.has(t))return trCache.get(t);
+  const u='https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q='+encodeURIComponent(t);
+  const r=await fetch(PROXY?wrap({url:u}):u);if(!r.ok)throw 0;
+  const j=await r.json();const out=(j[0]||[]).map(x=>x[0]).join('')||t;
+  trCache.set(t,out);if(trCache.size>300)trCache.delete(trCache.keys().next().value);return out}
+function hookCaps(h){
+  capsSeen=false;
+  const on=t=>{
+    if(t.__jv)return;t.__jv=1;
+    try{t.mode='hidden'}catch{}
+    t.addEventListener('cuechange',async()=>{
+      if(!(appSub||es))return;
+      const cs=t.activeCues;if(!cs||!cs.length)return;
+      const txt=[...cs].map(c=>(c.text||'').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()).filter(Boolean).join(' ');
+      if(!txt)return;
+      if(!capsSeen){capsSeen=true;$('subDiag').textContent='✅ از زیرنویس خود کانال استفاده می‌شود (ترجمه‌ی فوری)';appTimers.forEach(clearTimeout);appTimers=[]}
+      try{showSub(await trFa(txt))}catch{showSub(txt)}})};
+  const scan=()=>{for(const t of video.textTracks)on(t)};
+  video.textTracks.onaddtrack=scan;
+  h.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,(_,d)=>{
+    scan();
+    const L=(d&&d.subtitleTracks)||h.subtitleTracks||[];
+    if(L.length){const i=Math.max(0,L.findIndex(x=>/^(en|es)/i.test(x.lang||'')));h.subtitleTrack=i;h.subtitleDisplay=false}});
+  scan()}
 (()=>{const sh=$('sheet');
   $('menuBtn').onclick=()=>sh.classList.add('open');
   sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('button'))sh.classList.remove('open')});
