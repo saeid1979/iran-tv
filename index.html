@@ -77,7 +77,8 @@
   .fav{background:none!important;border:none!important;font-size:20px;padding:0;color:var(--mut);min-height:44px;min-width:40px;border-radius:10px}
   .fav.on{color:#fbbf24}
   .fav.del{color:#f87171;font-size:16px}
-  .fav.edt{font-size:16px}
+  .fav.edt,.fav.up{font-size:16px}
+  .gh{color:var(--mut);font-size:12.5px;padding:8px 4px 0;font-weight:600}
   #more,.more{width:100%;margin-top:4px}
 
   /* ---- دکمه‌ی شناور و منوی پایین ---- */
@@ -164,6 +165,7 @@
     <div class="chips">
       <button id="favOnly" title="فقط علاقه‌مندی‌ها">⭐ علاقه‌مندی‌ها</button>
       <button id="okOnly" title="فقط کانال‌هایی که تست شدند و سالم‌اند">✅ فقط سالم‌ها</button>
+    <button id="hideDead">🧹 بدون مرده‌ها</button>
       <button id="testBtn" title="تست می‌کند کدام کانال‌ها کار می‌کنند">🔎 تست کانال‌ها</button>
     </div>
   </div>
@@ -189,6 +191,9 @@
   <h3>منو</h3>
   <button id="addBtn">🔗 افزودن لیست M3U با آدرس</button>
   <button id="fileBtn">📁 باز کردن فایل M3U از دستگاه</button>
+  <button id="bkBtn">📤 نسخه‌ی پشتیبان از کانال‌های من (کپی)</button>
+  <button id="rsBtn">📥 بازگردانی نسخه‌ی پشتیبان (چسباندن)</button>
+  <button id="grpBtn">🗂 دسته‌ی کانال‌های من…</button>
   <button id="relayBtn" title="استریم را با ffmpeg روی کامپیوتر خودت می‌گیرد (مثل VLC) و به مرورگر می‌دهد">🎞 حالت VLC (ffmpeg)</button>
   <div class="hint">«➕ کانال» (دکمه‌ی آبی پایین صفحه) برای افزودن یک کانال تکی با آدرس .m3u8 است. «لیست M3U» برای فایل لیست کامل چند کانال است.</div>
 </div></div>
@@ -212,7 +217,7 @@ const $=id=>document.getElementById(id);
 let es=null, subTimer=null;
 const video=$('v'); let hls=null, channels=[], cur=null, limit=150;
 const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
-let favs=new Set(ls('favs',[])), showFav=false, okOnly=false, testing=false;
+let favs=new Set(ls('favs',[])), showFav=false, okOnly=false, hideDead=false, testing=false;
 const custom=ls('customSrc',null); if(custom) SOURCES['لیست دلخواه من']=custom;
 
 function parseM3U(t){
@@ -243,6 +248,7 @@ let loadSeq=0;
 async function load(url){
   const my=++loadSeq;
   if(url==='my://'){channels=mine.map(c=>({...c,mine:true}));render();return}
+  if(url==='recent://'){channels=ls('recent',[]).map(c=>({...c,group:c.group||'اخیر'}));render();return}
   if(url==='lic://'){try{const r=await fetch(LICENSE_API+'/channels?token='+encodeURIComponent(ls('licToken','')));if(!r.ok)throw 0;channels=parseM3U(await r.text())}catch{channels=[]}render();return}
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
   try{
@@ -266,26 +272,34 @@ async function load(url){
   if(!channels.length){$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">فایل خوانده شد ولی کانالی توش پیدا نشد. فایل M3U باید با #EXTM3U شروع شود و هر کانال یک خط #EXTINF و زیرش یک آدرس داشته باشد.</div>';return}
   render();
 }
-const visItems=()=>{const q=$('q').value.trim().toLowerCase();return channels.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!showFav||favs.has(c.url))&&(!okOnly||c.ok===true))};
+const grpIdx=c=>{const g=[...new Set(mine.map(m=>m.group))];return g.indexOf(c.group)};
+const visItems=()=>{const q=$('q').value.trim().toLowerCase();return channels.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!showFav||favs.has(c.url))&&(!okOnly||c.ok===true)&&(!hideDead||!c.dead))};
 function render(){
   const items=visItems();
   $('list').innerHTML='';
   if(!items.length){$('list').innerHTML='<div class="now">کانالی پیدا نشد</div>';return}
+  const isMy=$('src').value==='my://';
+  if(isMy)items.sort((a,b)=>grpIdx(a)-grpIdx(b));
+  let lastG=null;
   for(const c of items.slice(0,limit)){
+    if(isMy&&c.group!==lastG){lastG=c.group;const h=document.createElement('div');h.className='gh';h.textContent='🗂 '+(c.group||'بدون دسته');$('list').appendChild(h)}
     const d=document.createElement('div');
     d.className='ch'+(cur&&cur.url===c.url?' on':'')+(c.dead?' dead':'');
     d.innerHTML=`<img loading="lazy" src="${c.logo}" onerror="this.style.visibility='hidden'">
       <div class="n">${esc(c.name)}<small>${esc(c.group)}${c.ok===true?' • ✅ سالم':(c.ok===false&&c.why?' • ❌ '+esc(c.why):'')}</small></div>
-      ${c.mine?'<button class="fav edt" title="ویرایش">✏️</button><button class="fav del" title="حذف">✖</button>':''}<button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
+      ${c.mine?'<button class="fav up" title="به بالا">⬆</button><button class="fav edt" title="ویرایش">✏️</button><button class="fav del" title="حذف">✖</button>':''}<button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
     const del=d.querySelector('.del'); if(del) del.onclick=e=>{e.stopPropagation();
       if(confirm('این کانال حذف شود؟')){mine=mine.filter(m=>m.url!==c.url);saveMine();load('my://')}};
+    const up=d.querySelector('.up'); if(up) up.onclick=e=>{e.stopPropagation();const i=mine.findIndex(m=>m.url===c.url);if(i>0){const [x]=mine.splice(i,1);
+      const f=mine.findIndex(m=>m.group===x.group);mine.splice(f<0?0:f,0,x);saveMine();load('my://')}};
     const edt=d.querySelector('.edt'); if(edt) edt.onclick=e=>{e.stopPropagation();
       const nm=prompt('اسم کانال:',c.name); if(nm===null)return;
       const u=prompt('آدرس استریم:',c.url); if(u===null)return;
+      const gr=prompt('دسته (مثلاً ورزش، خبر، فیلم؛ خالی = بدون دسته):',c.group&&c.group!=='کانال من'?c.group:''); if(gr===null)return;
       const url=u.trim(); if(!/^https?:\/\//i.test(url))return alert('آدرس باید با http یا https شروع شود');
       const i=mine.findIndex(m=>m.url===c.url); if(i<0)return;
       if(url!==c.url&&favs.has(c.url)){favs.delete(c.url);favs.add(url);localStorage.setItem('favs',JSON.stringify([...favs]))}
-      mine[i]={...mine[i],name:nm.trim()||c.name,url};saveMine();load('my://')};
+      mine[i]={...mine[i],name:nm.trim()||c.name,url,group:gr.trim()||'کانال من'};saveMine();load('my://')};
     d.querySelector('.fav:not(.del):not(.edt)').onclick=e=>{e.stopPropagation();favs.has(c.url)?favs.delete(c.url):favs.add(c.url);
       localStorage.setItem('favs',JSON.stringify([...favs]));render()};
     d.onclick=()=>play(c);
@@ -527,7 +541,7 @@ async function buildSources(){
     sel.appendChild(g)};
   grp('⭐ پیشنهادها',Object.entries(SOURCES));
   if(APP&&LICENSE_API&&ls('licToken',''))grp('⭐ JavidTv',[['لیست JavidTv','lic://']]);
-  grp('⭐ کانال‌های من',[['کانال‌های من ('+mine.length+')','my://']]);
+  grp('⭐ کانال‌های من',[['کانال‌های من ('+mine.length+')','my://'],['🕘 اخیراً دیده‌شده','recent://']]);
   grp('🌍 همه',[['همه‌ی کانال‌های دنیا',BASE+'index.m3u']]);
   grp('📺 Free-TV (کانال‌های رایگان و عمومی)',[['همه‌ی Free-TV',FT+'playlist.m3u8']].concat(FREETV.map(([k,n])=>[n.replace(/_/g,' '),FT+'playlists/playlist_'+k+'.m3u8'])));
   grp('📂 دسته‌بندی‌ها',Object.entries(CATS).map(([k,v])=>[v+' ('+k+')',BASE+'categories/'+k+'.m3u']));
@@ -645,6 +659,30 @@ let tipT=0;function tip(t){const e=$('gtip');e.textContent=t;e.style.display='bl
     if(now-lastTap<320){video.paused?video.play():video.pause();lastTap=0}else lastTap=now;
   });
 })();
+
+// ---- مدیریت کانال‌ها: اخیراً دیده‌شده، دسته، پشتیبان، بدون مرده، جست‌وجوی سریع ----
+video.addEventListener('playing',()=>{
+  if(!cur)return;
+  let r=ls('recent',[]).filter(x=>x.url!==cur.url);
+  r.unshift({name:cur.name,url:cur.url,logo:cur.logo||'',group:cur.group||'',ref:cur.ref,ua:cur.ua});
+  localStorage.setItem('recent',JSON.stringify(r.slice(0,30)))});
+$('hideDead').onclick=()=>{hideDead=!hideDead;$('hideDead').style.borderColor=hideDead?'#22c55e':'';render()};
+$('bkBtn').onclick=async()=>{
+  const t=JSON.stringify({v:1,mine,favs:[...favs]});
+  try{await navigator.clipboard.writeText(t);alert('نسخه‌ی پشتیبان کپی شد ('+mine.length+' کانال). آن را در جایی مثل «Saved Messages» تلگرام بچسبان و نگه دار.')}
+  catch{prompt('این متن را کپی کن و نگه دار:',t)}};
+$('rsBtn').onclick=()=>{
+  const t=prompt('متن نسخه‌ی پشتیبان را اینجا بچسبان:','');if(!t)return;
+  try{const d=JSON.parse(t);if(!Array.isArray(d.mine))throw 0;
+    const have=new Set(mine.map(m=>m.url));let n=0;
+    for(const c of d.mine){if(c&&/^https?:\/\//.test(c.url)&&!have.has(c.url)){mine.push({name:String(c.name||c.url).slice(0,80),url:c.url,logo:c.logo||'',group:c.group||'کانال من'});n++}}
+    saveMine();if(Array.isArray(d.favs)){d.favs.forEach(u=>favs.add(u));localStorage.setItem('favs',JSON.stringify([...favs]))}
+    alert(n+' کانال جدید اضافه شد.');localStorage.setItem('lastSrc',JSON.stringify('my://'));location.reload()
+  }catch{alert('متن پشتیبان معتبر نیست.')}};
+$('grpBtn').onclick=()=>{
+  const gs=[...new Set(mine.map(m=>m.group||'کانال من'))];
+  alert('دسته‌های فعلی: '+gs.join('، ')+'\n\nبرای تغییر دسته‌ی هر کانال، در لیست «کانال‌های من» روی ✏️ کنار آن بزن و اسم دسته را بنویس. با ⬆ کانال را به بالای دسته‌اش ببر.')};
+(()=>{let t=0;const q=$('q');q.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{limit=150;render()},140)}})();
 (()=>{const sh=$('sheet');
   $('menuBtn').onclick=()=>sh.classList.add('open');
   sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('button'))sh.classList.remove('open')});
