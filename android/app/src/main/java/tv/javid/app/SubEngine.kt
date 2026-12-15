@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 object SubEngine {
     @Volatile var enabled = false
     @Volatile var lang = "auto"
+    @Volatile var target = "fa"
     lateinit var dir: File
     lateinit var cache: File
     var emit: ((String) -> Unit)? = null
@@ -221,7 +222,7 @@ object SubEngine {
     private fun translate(text: String, sl: String): String {
         val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
             .addQueryParameter("client", "gtx").addQueryParameter("sl", sl)
-            .addQueryParameter("tl", "fa").addQueryParameter("dt", "t").addQueryParameter("q", text).build()
+            .addQueryParameter("tl", target).addQueryParameter("dt", "t").addQueryParameter("q", text).build()
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) throw RuntimeException("translate " + r.code)
             val arr = JSONArray(r.body!!.string()).getJSONArray(0)

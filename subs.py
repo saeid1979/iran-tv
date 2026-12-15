@@ -73,7 +73,7 @@ def stop_session():
             pass
 
 
-def run_session(url, lang, ref, ua, gen):
+def run_session(url, lang, ref, ua, gen, tl='fa'):
     def alive():
         return S['gen'] == gen
 
@@ -94,7 +94,7 @@ def run_session(url, lang, ref, ua, gen):
         except Exception as e:
             push('status', 'بارگذاری مدل شکست خورد: %s' % e)
             return
-        tr = GoogleTranslator(source='auto', target='fa')
+        tr = GoogleTranslator(source='auto', target=tl)
         if not alive():
             return
 
@@ -224,7 +224,7 @@ class H(BaseHTTPRequestHandler):
                 gen = S['gen']
             threading.Thread(
                 target=run_session,
-                args=(url, lang, (q.get('r') or [''])[0], (q.get('ua') or [''])[0], gen),
+                args=(url, lang, (q.get('r') or [''])[0], (q.get('ua') or [''])[0], gen, (q.get('tl') or ['fa'])[0] if (q.get('tl') or ['fa'])[0] in ('fa', 'en', 'es') else 'fa'),
                 daemon=True).start()
             self._ok()
         elif u.path == '/stop':

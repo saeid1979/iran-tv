@@ -243,6 +243,9 @@ class SubBridge {
     fun clearToken() { License.clear() }
 
     @JavascriptInterface
+    fun setTarget(t: String) { if (t in listOf("fa", "en", "es")) SubEngine.target = t }
+
+    @JavascriptInterface
     fun getBrightness(): Float {
         val a = MainActivity.instance ?: return 0.5f
         val b = a.window.attributes.screenBrightness
