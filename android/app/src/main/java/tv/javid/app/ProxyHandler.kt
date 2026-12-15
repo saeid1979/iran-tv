@@ -133,9 +133,20 @@ object ProxyHandler {
                 lines = media(txt)
             }
             val seg = lines.firstOrNull() ?: return res(false, "بدون تکه‌ی ویدیو")
-            get(resolve(base, seg), r, ua, "bytes=0-1023").use { s ->
+            get(resolve(base, seg), r, ua).use { s ->
                 if (!s.isSuccessful) return res(false, "تکه HTTP " + s.code)
                 if ((s.header("Content-Type") ?: "").lowercase().contains("text/html")) return res(false, "صفحه‌ی HTML")
+                // تکه‌ی واقعی را (بدون Range) تا ۶۴ کیلوبایت می‌خوانیم؛ بعضی سرورها فقط درخواست کوچک را قبول می‌کنند
+                val buf = ByteArray(65536)
+                var got = 0
+                val ins = s.body!!.byteStream()
+                while (got < buf.size) {
+                    val n = ins.read(buf, got, buf.size - got)
+                    if (n < 0) break
+                    got += n
+                }
+                if (got < 1000) return res(false, "تکه خالی")
+                if (buf[0] == '<'.code.toByte()) return res(false, "صفحه‌ی HTML")
             }
             res(true, "")
         } catch (e: Exception) {

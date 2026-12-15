@@ -66,7 +66,9 @@ def check_stream(t, hdr):
                 continue
             seg = _open(nxt, hdr, timeout=12)
             ct = (seg.headers.get('Content-Type') or '').lower()
-            head = seg.read(512)
+            head = seg.read(65536)
+            if len(head) < 1000:
+                return {'ok': False, 'reason': 'تکه خالی'}
             if 'text/html' in ct or head.lstrip()[:1] == b'<':
                 return {'ok': False, 'reason': 'به‌جای ویدیو صفحه‌ی HTML داد'}
             return {'ok': True, 'reason': 'ok'}
