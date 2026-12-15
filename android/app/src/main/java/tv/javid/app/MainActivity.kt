@@ -2,6 +2,10 @@ package tv.javid.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.os.Build
+import android.util.Rational
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -25,6 +29,7 @@ class MainActivity : Activity() {
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var isPlaying = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +55,13 @@ class MainActivity : Activity() {
         SubEngine.cache = cacheDir
         SubEngine.emit = { json ->
             web.post { web.evaluateJavascript("window.__subEvt(" + JSONObject.quote(json) + ")", null) }
+        }
+        instance = this
+        PlayService.onStopRequested = {
+            web.post { web.evaluateJavascript("(function(){var v=document.querySelector('video');if(v)v.pause()})()", null) }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2)
         }
         web.addJavascriptInterface(SubBridge(), "JavidAndroid")
 
@@ -142,14 +154,62 @@ class MainActivity : Activity() {
         if (customView != null) hideCustom() else super.onBackPressed()
     }
 
+    /** از صفحه صدا زده می‌شود: شروع/توقف پخش. */
+    fun setPlaying(on: Boolean, title: String) {
+        isPlaying = on
+        val i = Intent(this, PlayService::class.java).putExtra("title", title)
+        try {
+            if (on) {
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            } else {
+                stopService(Intent(this, PlayService::class.java))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT >= 26 && isPlaying) {
+            try {
+                enterPictureInPictureMode(
+                    PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+                )
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // دکمه‌ی خانه: اگر چیزی پخش می‌شود، به تصویر در تصویر برو
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, cfg: Configuration) {
+        super.onPictureInPictureModeChanged(inPip, cfg)
+        web.evaluateJavascript("window.__pip&&window.__pip(" + inPip + ")", null)
+    }
+
     override fun onPause() {
-        web.onPause()
+        // وقتی در حال پخشیم، وب‌ویو را نخوابان تا صدا/تصویر در پس‌زمینه ادامه پیدا کند
+        if (!isPlaying) web.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         web.onResume()
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        PlayService.onStopRequested = null
+        stopService(Intent(this, PlayService::class.java))
+        super.onDestroy()
+    }
+
+    companion object {
+        var instance: MainActivity? = null
     }
 }
 
@@ -181,4 +241,10 @@ class SubBridge {
 
     @JavascriptInterface
     fun clearToken() { License.clear() }
+
+    @JavascriptInterface
+    fun playing(on: Boolean, title: String) {
+        val a = MainActivity.instance ?: return
+        a.runOnUiThread { a.setPlaying(on, title) }
+    }
 }

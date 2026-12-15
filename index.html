@@ -93,6 +93,12 @@
 
   #sub{position:absolute;left:0;right:0;bottom:48px;text-align:center;pointer-events:none;padding:0 10px;direction:rtl}
   #sub span{background:rgba(0,0,0,.72);color:#fff;font-size:clamp(14px,3.6vw,24px);padding:4px 12px;border-radius:8px;line-height:1.9;display:inline-block;max-width:94%}
+  body.pip{background:#000!important}
+  body.pip *{visibility:hidden}
+  body.pip #vwrap,body.pip #vwrap *{visibility:visible}
+  body.pip #vwrap{position:fixed;inset:0;margin:0;border-radius:0;z-index:999;background:#000}
+  body.pip video{width:100%;height:100%;aspect-ratio:auto}
+  body.pip #sub,body.pip .sub{font-size:12px}
   #vwrap:fullscreen{display:flex;align-items:center;background:#000}
   #vwrap:fullscreen video{width:100%;height:100%;aspect-ratio:auto}
   #licGate{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}
@@ -566,6 +572,16 @@ $('licBtn').onclick=async()=>{
   }catch{$('licMsg').textContent='اتصال به سرور مجوز برقرار نشد. اینترنت را چک کن.'}
 };
 licBoot();
+
+// ---- اپ: ادامه‌ی پخش در پس‌زمینه / تصویر در تصویر / از سرگیری آخرین کانال ----
+window.__pip=on=>document.body.classList.toggle('pip',!!on);
+if(APP&&window.JavidAndroid&&JavidAndroid.playing){
+  const nb=()=>{try{JavidAndroid.playing(true,(cur&&cur.name)||'JavidTv')}catch{}};
+  const nf=()=>{try{JavidAndroid.playing(false,'')}catch{}};
+  video.addEventListener('playing',()=>{nb();if(cur)localStorage.setItem('lastPlay',JSON.stringify({name:cur.name,url:cur.url,logo:cur.logo||'',group:cur.group||'',ref:cur.ref,ua:cur.ua}))});
+  video.addEventListener('pause',nf);video.addEventListener('ended',nf);video.addEventListener('error',nf);
+  setTimeout(()=>{const lp=ls('lastPlay',null);if(lp&&lp.url&&!cur&&(!JavidAndroid.licenseRequired()||JavidAndroid.licenseOk()))play(lp)},1500);
+}
 (()=>{const sh=$('sheet');
   $('menuBtn').onclick=()=>sh.classList.add('open');
   sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('button'))sh.classList.remove('open')});
