@@ -100,6 +100,9 @@
   body.pip #vwrap{position:fixed;inset:0;margin:0;border-radius:0;z-index:999;background:#000}
   body.pip video{width:100%;height:100%;aspect-ratio:auto}
   body.pip #sub,body.pip .sub{font-size:12px}
+  #gest{display:none;position:absolute;left:0;right:0;top:0;bottom:64px;z-index:5;touch-action:none}
+  @media(pointer:coarse){#vwrap:fullscreen #gest{display:block}}
+  #gtip{display:none;position:absolute;top:18%;left:50%;transform:translateX(-50%);background:#000b;color:#fff;padding:8px 16px;border-radius:12px;font-size:15px;z-index:6;pointer-events:none}
   #vwrap:fullscreen{display:flex;align-items:center;background:#000}
   #vwrap:fullscreen video{width:100%;height:100%;aspect-ratio:auto}
   #licGate{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}
@@ -137,10 +140,15 @@
 
 <main>
   <section class="player">
-    <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div></div>
+    <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div><div id="gest"></div><div id="gtip"></div></div>
     <div class="info"><b id="title">یه کانال انتخاب کن</b><span id="status"></span></div>
     <div id="tools">
+      <button id="prevBtn" title="کانال قبلی">⏮</button>
+      <button id="nextBtn" title="کانال بعدی">⏭</button>
       <button id="fsBtn">⛶ تمام‌صفحه</button>
+      <select id="qualSel" title="کیفیت" style="display:none"></select>
+      <button id="sleepBtn" title="تایمر خواب">⏲ تایمر: خاموش</button>
+      <button id="saveBtn" title="صرفه‌جویی در اینترنت">📶 کیفیت خودکار</button>
       <button id="vlcBtn">▶ باز کردن در VLC</button>
       <button id="copyBtn">🔗 کپی لینک</button>
       <button id="dlBtn">⬇ دانلود M3U</button>
@@ -258,9 +266,9 @@ async function load(url){
   if(!channels.length){$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">فایل خوانده شد ولی کانالی توش پیدا نشد. فایل M3U باید با #EXTM3U شروع شود و هر کانال یک خط #EXTINF و زیرش یک آدرس داشته باشد.</div>';return}
   render();
 }
+const visItems=()=>{const q=$('q').value.trim().toLowerCase();return channels.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!showFav||favs.has(c.url))&&(!okOnly||c.ok===true))};
 function render(){
-  const q=$('q').value.trim().toLowerCase();
-  const items=channels.filter(c=>(!q||c.name.toLowerCase().includes(q))&&(!showFav||favs.has(c.url))&&(!okOnly||c.ok===true));
+  const items=visItems();
   $('list').innerHTML='';
   if(!items.length){$('list').innerHTML='<div class="now">کانالی پیدا نشد</div>';return}
   for(const c of items.slice(0,limit)){
@@ -354,7 +362,7 @@ function play(c,direct){
   const url=direct?c.url:wrap(c);
   if(c.url.includes('.m3u8')&&window.Hls&&Hls.isSupported()){
     hls=new Hls({lowLatencyMode:true,manifestLoadingMaxRetry:1,levelLoadingMaxRetry:1,fragLoadingMaxRetry:1});
-    hookSubs(hls);
+    hookSubs(hls);hookQuality(hls);
     hls.loadSource(url); hls.attachMedia(video);
     hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal)bad(d)});
   }else{
@@ -583,6 +591,60 @@ if(APP&&window.JavidAndroid&&JavidAndroid.playing){
   video.addEventListener('pause',nf);video.addEventListener('ended',nf);video.addEventListener('error',nf);
   setTimeout(()=>{const lp=ls('lastPlay',null);if(lp&&lp.url&&!cur&&(!JavidAndroid.licenseRequired()||JavidAndroid.licenseOk()))play(lp)},1500);
 }
+
+// ---- تجربه‌ی تماشا: قبلی/بعدی، تایمر خواب، کیفیت، حرکت‌های لمسی ----
+function hookQuality(h){
+  const sel=$('qualSel');sel.style.display='none';sel.innerHTML='';
+  h.on(Hls.Events.MANIFEST_PARSED,()=>{
+    const L=h.levels||[];
+    if(L.length>1){
+      sel.innerHTML='<option value="-1">کیفیت: خودکار</option>'+L.map((l,i)=>'<option value="'+i+'">'+(l.height?l.height+'p':Math.round((l.bitrate||0)/1000)+'k')+'</option>').join('');
+      sel.style.display='';sel.value=ls('saver',false)?'0':'-1';
+    }
+    if(ls('saver',false)&&L.length>1){h.currentLevel=0;h.autoLevelCapping=0}
+  });
+}
+$('qualSel').onchange=e=>{if(hls){hls.currentLevel=+e.target.value;hls.autoLevelCapping=-1}};
+function saverLabel(){$('saveBtn').textContent=ls('saver',false)?'📶 صرفه‌جویی (روشن)':'📶 کیفیت خودکار'}
+$('saveBtn').onclick=()=>{const on=!ls('saver',false);localStorage.setItem('saver',JSON.stringify(on));saverLabel();
+  if(hls&&hls.levels&&hls.levels.length>1){hls.currentLevel=on?0:-1;hls.autoLevelCapping=on?0:-1;$('qualSel').value=on?'0':'-1'}};
+saverLabel();
+function step(d){
+  const it=visItems();if(!it.length)return;
+  let i=cur?it.findIndex(c=>c.url===cur.url):-1;
+  i=i<0?(d>0?0:it.length-1):(i+d+it.length)%it.length;
+  play(it[i]);render();
+  const el=document.querySelector('.ch.on');if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest'});
+  tip(it[i].name)}
+$('prevBtn').onclick=()=>step(-1);$('nextBtn').onclick=()=>step(1);
+let sleepT=null,sleepAt=0;const SLEEP=[0,30,60,90];let sleepI=0;
+$('sleepBtn').onclick=()=>{
+  sleepI=(sleepI+1)%SLEEP.length;clearTimeout(sleepT);
+  if(!SLEEP[sleepI]){$('sleepBtn').textContent='⏲ تایمر: خاموش';return}
+  $('sleepBtn').textContent='⏲ تایمر: '+SLEEP[sleepI]+' دقیقه';
+  sleepT=setTimeout(()=>{video.pause();sleepI=0;$('sleepBtn').textContent='⏲ تایمر: خاموش';tip('تایمر خواب: پخش متوقف شد')},SLEEP[sleepI]*60000)};
+let tipT=0;function tip(t){const e=$('gtip');e.textContent=t;e.style.display='block';clearTimeout(tipT);tipT=setTimeout(()=>e.style.display='none',1100)}
+(()=>{
+  const g=$('gest');let x0=0,y0=0,t0=0,mode='',v0=0,b0=0,moved=false,lastTap=0;
+  const bright=()=>{try{return JavidAndroid.getBrightness()}catch{return 0.5}};
+  g.addEventListener('touchstart',e=>{
+    const t=e.touches[0];x0=t.clientX;y0=t.clientY;t0=Date.now();mode='';moved=false;v0=video.volume;b0=bright()},{passive:true});
+  g.addEventListener('touchmove',e=>{
+    const t=e.touches[0],dx=t.clientX-x0,dy=t.clientY-y0;
+    if(!mode){if(Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))mode=(x0>innerWidth/2)?'vol':'bri';else if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy))mode='ch';else return}
+    moved=true;e.preventDefault();
+    const h=Math.max(200,g.clientHeight);
+    if(mode==='vol'){video.volume=Math.max(0,Math.min(1,v0-dy/h*1.3));tip('🔊 '+Math.round(video.volume*100)+'%')}
+    if(mode==='bri'){const b=Math.max(0.02,Math.min(1,b0-dy/h*1.3));try{JavidAndroid.setBrightness(b)}catch{}tip('☀ '+Math.round(b*100)+'%')}
+  },{passive:false});
+  g.addEventListener('touchend',e=>{
+    const t=e.changedTouches[0],dx=t.clientX-x0;
+    if(mode==='ch'&&Math.abs(dx)>70){step(dx<0?1:-1);return}
+    if(moved)return;
+    const now=Date.now();
+    if(now-lastTap<320){video.paused?video.play():video.pause();lastTap=0}else lastTap=now;
+  });
+})();
 (()=>{const sh=$('sheet');
   $('menuBtn').onclick=()=>sh.classList.add('open');
   sh.addEventListener('click',e=>{if(e.target===sh||e.target.closest('button'))sh.classList.remove('open')});

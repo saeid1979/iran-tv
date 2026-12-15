@@ -243,6 +243,23 @@ class SubBridge {
     fun clearToken() { License.clear() }
 
     @JavascriptInterface
+    fun getBrightness(): Float {
+        val a = MainActivity.instance ?: return 0.5f
+        val b = a.window.attributes.screenBrightness
+        return if (b < 0) 0.5f else b
+    }
+
+    @JavascriptInterface
+    fun setBrightness(v: Float) {
+        val a = MainActivity.instance ?: return
+        a.runOnUiThread {
+            val lp = a.window.attributes
+            lp.screenBrightness = v.coerceIn(0.02f, 1f)
+            a.window.attributes = lp
+        }
+    }
+
+    @JavascriptInterface
     fun playing(on: Boolean, title: String) {
         val a = MainActivity.instance ?: return
         a.runOnUiThread { a.setPlaying(on, title) }
