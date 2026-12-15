@@ -179,6 +179,16 @@ async function admin(env, request, path) {
     await putLic(env, key, l);
     return json({ ok: true });
   }
+  if (path === '/admin/app') {
+    if (request.method === 'POST') {
+      const v = String(body.version || '').trim().slice(0, 20);
+      const u = String(body.url || '').trim().slice(0, 500);
+      if (!v || !/^https?:\/\//.test(u)) return json({ ok: false, reason: 'نسخه و آدرس (http/https) لازم است' }, 400);
+      await env.LIC.put('app', JSON.stringify({ version: v, url: u, notes: String(body.notes || '').slice(0, 300) }));
+      return json({ ok: true });
+    }
+    return json({ ok: true, app: JSON.parse((await env.LIC.get('app')) || 'null') });
+  }
   if (path === '/admin/channels') {
     if (request.method === 'POST') {
       await env.LIC.put('channels', String(body.text || ''));
@@ -196,7 +206,8 @@ const ADMIN_HTML = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-
 <h2>🔑 JavidTv — مدیریت مجوز</h2>
 <div class="c"><input id="tk" type="password" placeholder="رمز مدیر (ADMIN_TOKEN)"><button onclick="init()">۱) ساخت/نمایش کلید امضا (فقط بار اول)</button><div id="pk"></div></div>
 <div class="c"><b>ساخت کلید جدید</b><input id="days" type="number" value="30" placeholder="روز"><input id="dev" type="number" value="1" placeholder="تعداد دستگاه"><input id="note" placeholder="یادداشت (اسم مشتری)"><button onclick="mk()">ساخت کلید</button><div id="nk"></div></div>
-<div class="c"><b>کلیدها</b> <button onclick="ls()">بارگذاری لیست</button><div id="ls"></div></div>
+<div class="c"><b>کلیدها</b> <input id="sq" placeholder="جست‌وجو (کلید یا اسم مشتری)" oninput="ls()"><button onclick="ls()">بارگذاری لیست</button><div id="ls"></div></div>
+<div class="c"><b>اعلان نسخه‌ی جدید اپ</b><input id="av" placeholder="شماره‌ی نسخه، مثلاً 1.12"><input id="au" placeholder="آدرس دانلود APK (https://...)"><input id="an" placeholder="توضیح کوتاه (اختیاری)"><button onclick="svapp()">ذخیره و اعلام</button><button onclick="ldapp()">خواندن</button><div id="am"></div></div>
 <div class="c"><b>لیست کانال‌ها (M3U) برای کاربران دارای مجوز</b><textarea id="ch" rows="6" placeholder="#EXTM3U ..."></textarea><button onclick="ldch()">خواندن</button><button onclick="svch()">ذخیره</button><div id="chm"></div></div>
 <script>
 const $=i=>document.getElementById(i);
@@ -204,8 +215,10 @@ async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'A
 async function init(){const j=await api('/admin/init',{});$('pk').innerHTML=j.ok?'کلید عمومی (برای من بفرست):<br><code style="word-break:break-all">'+j.publicKey+'</code>':'<span class=r>'+j.reason+'</span>'}
 async function mk(){const j=await api('/admin/create',{days:+$('days').value,maxDevices:+$('dev').value,note:$('note').value});$('nk').innerHTML=j.ok?'کلید: <code>'+j.key+'</code> تا '+new Date(j.expires).toLocaleDateString('fa-IR'):'<span class=r>'+j.reason+'</span>'}
 async function ls(){const j=await api('/admin/list');if(!j.ok){$('ls').innerHTML='<span class=r>'+j.reason+'</span>';return}
-$('ls').innerHTML='<table><tr><th>کلید</th><th>یادداشت</th><th>انقضا</th><th>دستگاه</th><th></th></tr>'+j.items.map(x=>'<tr><td><code>'+x.key+'</code></td><td>'+(x.note||'')+'</td><td>'+new Date(x.expires).toLocaleDateString('fa-IR')+(x.revoked?' <span class=r>لغو</span>':'')+'</td><td>'+x.devices.length+'/'+x.maxDevices+'</td><td><button onclick="act(\\'revoke\\',\\''+x.key+'\\','+(!x.revoked)+')">'+(x.revoked?'فعال':'لغو')+'</button><button onclick="act(\\'extend\\',\\''+x.key+'\\')">+۳۰ روز</button><button onclick="act(\\'reset\\',\\''+x.key+'\\')">ریست دستگاه‌ها</button></td></tr>').join('')+'</table>'}
+$('ls').innerHTML='<table><tr><th>کلید</th><th>یادداشت</th><th>انقضا</th><th>دستگاه</th><th>آخرین استفاده</th><th></th></tr>'+j.items.filter(x=>!$('sq').value||(x.key+' '+(x.note||'')).toLowerCase().includes($('sq').value.toLowerCase())).map(x=>'<tr><td><code>'+x.key+'</code></td><td>'+(x.note||'')+'</td><td>'+new Date(x.expires).toLocaleDateString('fa-IR')+(x.revoked?' <span class=r>لغو</span>':'')+'</td><td>'+x.devices.length+'/'+x.maxDevices+'</td><td>'+(x.devices.reduce((m,d)=>Math.max(m,d.last||0),0)?new Date(x.devices.reduce((m,d)=>Math.max(m,d.last||0),0)).toLocaleString('fa-IR'):'—')+'</td><td><button onclick="act(\\'revoke\\',\\''+x.key+'\\','+(!x.revoked)+')">'+(x.revoked?'فعال':'لغو')+'</button><button onclick="act(\\'extend\\',\\''+x.key+'\\')">+۳۰ روز</button><button onclick="act(\\'reset\\',\\''+x.key+'\\')">ریست دستگاه‌ها</button></td></tr>').join('')+'</table>'}
 async function act(a,k,v){await api('/admin/'+a,{key:k,revoked:v,days:30});ls()}
+async function ldapp(){const j=await api('/admin/app');const a=j.app||{};$('av').value=a.version||'';$('au').value=a.url||'';$('an').value=a.notes||'';$('am').textContent=a.version?'نسخه‌ی فعلی اعلام‌شده: '+a.version:'چیزی ثبت نشده'}
+async function svapp(){const j=await api('/admin/app',{version:$('av').value,url:$('au').value,notes:$('an').value});$('am').textContent=j.ok?'ذخیره شد':j.reason}
 async function ldch(){const j=await api('/admin/channels');$('ch').value=j.text||''}
 async function svch(){const j=await api('/admin/channels',{text:$('ch').value});$('chm').textContent=j.ok?'ذخیره شد':j.reason}
 </script></html>`;
@@ -222,6 +235,7 @@ export default {
       if (path === '/activate' && request.method === 'POST') return await activate(env, await request.json().catch(() => ({})));
       if (path === '/check' && request.method === 'POST') return await check(env, await request.json().catch(() => ({})));
       if (path === '/channels') return await channels(env, url);
+      if (path === '/app') return json({ ok: true, app: JSON.parse((await env.LIC.get('app')) || 'null') });
       return json({ ok: true, service: 'JavidTv license' });
     } catch (e) {
       return json({ ok: false, reason: 'خطای سرور' }, 500);

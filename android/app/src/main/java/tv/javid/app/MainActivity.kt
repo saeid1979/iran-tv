@@ -243,6 +243,12 @@ class SubBridge {
     fun clearToken() { License.clear() }
 
     @JavascriptInterface
+    fun appVersion(): String {
+        val a = MainActivity.instance ?: return ""
+        return try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+    }
+
+    @JavascriptInterface
     fun setTarget(t: String) { if (t in listOf("fa", "en", "es")) SubEngine.target = t }
 
     @JavascriptInterface
