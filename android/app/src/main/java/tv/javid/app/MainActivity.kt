@@ -6,6 +6,10 @@ import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.os.Build
 import android.util.Rational
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -26,6 +30,8 @@ import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private var recognizer: SpeechRecognizer? = null
+    private var pendingLang = "fa-IR"
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
@@ -180,6 +186,49 @@ class MainActivity : Activity() {
     }
 
     // دکمه‌ی خانه: اگر چیزی پخش می‌شود، به تصویر در تصویر برو
+    fun voiceStart(lang: String) {
+        pendingLang = lang
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 3)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { jsVoiceErr("unavailable"); return }
+        recognizer?.destroy()
+        val r = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = r
+        r.setRecognitionListener(object : RecognitionListener {
+            override fun onResults(b: Bundle?) {
+                val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                web.post { web.evaluateJavascript("window.__voice&&window.__voice(" + JSONObject.quote(t) + ")", null) }
+            }
+            override fun onError(e: Int) { jsVoiceErr(e.toString()) }
+            override fun onReadyForSpeech(p: Bundle?) { web.post { web.evaluateJavascript("window.__voiceReady&&window.__voiceReady()", null) } }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(v: Float) {}
+            override fun onBufferReceived(b: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(b: Bundle?) {}
+            override fun onEvent(t: Int, b: Bundle?) {}
+        })
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        r.startListening(i)
+    }
+
+    private fun jsVoiceErr(c: String) {
+        web.post { web.evaluateJavascript("window.__voiceErr&&window.__voiceErr(" + JSONObject.quote(c) + ")", null) }
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (code == 3) {
+            if (res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED) voiceStart(pendingLang)
+            else jsVoiceErr("denied")
+        }
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         enterPip()
@@ -246,6 +295,12 @@ class SubBridge {
     fun appVersion(): String {
         val a = MainActivity.instance ?: return ""
         return try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+    }
+
+    @JavascriptInterface
+    fun voiceStart(lang: String) {
+        val a = MainActivity.instance ?: return
+        a.runOnUiThread { a.voiceStart(lang) }
     }
 
     @JavascriptInterface

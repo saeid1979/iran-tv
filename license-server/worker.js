@@ -223,6 +223,34 @@ async function ldch(){const j=await api('/admin/channels');$('ch').value=j.text|
 async function svch(){const j=await api('/admin/channels',{text:$('ch').value});$('chm').textContent=j.ok?'ذخیره شد':j.reason}
 </script></html>`;
 
+// خلاصه‌ی هوشمند (Cloudflare Workers AI؛ لازم است در تنظیمات Worker یک Binding از نوع AI با نام AI اضافه شود. سهمیه‌ی رایگان دارد)
+async function aiSummary(env, body) {
+  const keys = await getKeys(env);
+  if (!keys) return json({ ok: false, reason: 'سرور هنوز راه‌اندازی نشده' }, 503);
+  const t = await readToken(keys, body.token);
+  if (!t) return json({ ok: false, reason: 'توکن نامعتبر' }, 403);
+  const l = await getLic(env, t.key);
+  const bad = licStatus(l);
+  if (bad) return json({ ok: false, reason: bad }, 403);
+  if (!env.AI) return json({ ok: false, reason: 'هوش مصنوعی روی سرور فعال نیست (Binding با نام AI)' }, 503);
+  const text = String(body.text || '').slice(-6000);
+  if (text.length < 40) return json({ ok: false, reason: 'متن کافی نیست' }, 400);
+  const day = new Date().toISOString().slice(0, 10);
+  const rk = 'ai:' + t.key + ':' + day;
+  const used = +((await env.LIC.get(rk)) || 0);
+  if (used >= 30) return json({ ok: false, reason: 'سهمیه‌ی امروز تمام شد (۳۰ خلاصه در روز)' }, 429);
+  await env.LIC.put(rk, String(used + 1), { expirationTtl: 172800 });
+  const lang = { fa: 'Persian', en: 'English', es: 'Spanish' }[body.lang] || 'Persian';
+  const out = await env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+    messages: [
+      { role: 'system', content: 'You summarize live TV subtitle transcripts. Write a short, clear summary in ' + lang + ' as 3-5 bullet points. Use only the given text. Do not invent facts.' },
+      { role: 'user', content: text },
+    ],
+    max_tokens: 350,
+  });
+  return json({ ok: true, summary: String((out && (out.response || out.result)) || '').trim(), left: 29 - used });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -234,6 +262,7 @@ export default {
       if (path.startsWith('/admin/')) return await admin(env, request, path);
       if (path === '/activate' && request.method === 'POST') return await activate(env, await request.json().catch(() => ({})));
       if (path === '/check' && request.method === 'POST') return await check(env, await request.json().catch(() => ({})));
+      if (path === '/ai/summary' && request.method === 'POST') return await aiSummary(env, await request.json().catch(() => ({})));
       if (path === '/channels') return await channels(env, url);
       if (path === '/app') return json({ ok: true, app: JSON.parse((await env.LIC.get('app')) || 'null') });
       return json({ ok: true, service: 'JavidTv license' });
