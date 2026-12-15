@@ -709,7 +709,7 @@ initLangPicker();
 if(window.JavidAndroid&&window.JavidAndroid.setTarget){try{JavidAndroid.setTarget(TL)}catch{}}
 
 // ---- قفل مجوز (فقط داخل اپ اندروید؛ تا وقتی کلید عمومی در اپ نباشد غیرفعال است) ----
-const LICENSE_API='';   // آدرس سرور مجوز، مثلاً https://javidtv-license.xxx.workers.dev
+const LICENSE_API='https://javidtv-license.s-javid79.workers.dev';   // آدرس سرور مجوز، مثلاً https://javidtv-license.xxx.workers.dev
 const SUPPORT_TEXT='برای خرید اشتراک با پشتیبانی تماس بگیر.';
 const licOn=()=>APP&&window.JavidAndroid&&JavidAndroid.licenseRequired();
 function licShow(msg){$('licGate').style.display='flex';$('licMsg').textContent=msg||'';$('licHelp').textContent=SUPPORT_TEXT}
