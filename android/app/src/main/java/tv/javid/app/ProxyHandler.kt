@@ -43,14 +43,14 @@ object ProxyHandler {
         WebResourceResponse(mime, "utf-8", code, if (code == 200) "OK" else "Error", cors(),
             ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)))
 
-    private fun get(url: String, ref: String, ua: String, range: String? = null): Response {
+    internal fun get(url: String, ref: String, ua: String, range: String? = null): Response {
         val b = Request.Builder().url(url).header("User-Agent", ua.ifEmpty { DEFAULT_UA })
         if (ref.isNotEmpty()) b.header("Referer", ref)
         if (!range.isNullOrEmpty()) b.header("Range", range)
         return client.newCall(b.build()).execute()
     }
 
-    private fun resolve(base: String, x: String): String =
+    internal fun resolve(base: String, x: String): String =
         base.toHttpUrlOrNull()?.resolve(x)?.toString() ?: x
 
     fun handle(req: WebResourceRequest): WebResourceResponse {

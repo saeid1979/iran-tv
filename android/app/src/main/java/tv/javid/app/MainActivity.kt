@@ -10,6 +10,17 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.content.pm.PackageManager
+import android.app.UiModeManager
+import android.view.KeyEvent
+import androidx.mediarouter.app.MediaRouteChooserDialog
+import androidx.mediarouter.media.MediaRouteSelector
+import com.google.android.gms.cast.CastMediaControlIntent
+import com.google.android.gms.cast.MediaInfo
+import com.google.android.gms.cast.MediaLoadRequestData
+import com.google.android.gms.cast.MediaMetadata
+import com.google.android.gms.cast.framework.CastContext
+import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManagerListener
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -32,6 +43,20 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private var recognizer: SpeechRecognizer? = null
     private var pendingLang = "fa-IR"
+    private var lan: LanProxy? = null
+    private var castPending: Array<String>? = null
+    private var castCtx: CastContext? = null
+    private val castListener = object : SessionManagerListener<CastSession> {
+        override fun onSessionStarted(s: CastSession, id: String) { castLoad(s) }
+        override fun onSessionResumed(s: CastSession, wasSuspended: Boolean) { castLoad(s) }
+        override fun onSessionEnded(s: CastSession, e: Int) { castEnded() }
+        override fun onSessionStarting(s: CastSession) {}
+        override fun onSessionStartFailed(s: CastSession, e: Int) { jsCast(false) }
+        override fun onSessionEnding(s: CastSession) {}
+        override fun onSessionResuming(s: CastSession, id: String) {}
+        override fun onSessionResumeFailed(s: CastSession, e: Int) {}
+        override fun onSessionSuspended(s: CastSession, r: Int) {}
+    }
     private var customView: View? = null
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
@@ -155,9 +180,93 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun jsCast(on: Boolean) {
+        web.post { web.evaluateJavascript("window.__castState&&window.__castState(" + on + ")", null) }
+    }
+
+    private fun castEnded() {
+        try { lan?.stop() } catch (_: Exception) {}
+        lan = null
+        jsCast(false)
+    }
+
+    private fun castLoad(s: CastSession) {
+        val p = castPending ?: return
+        castPending = null
+        try {
+            var l = lan
+            if (l == null) { l = LanProxy(0); l.start(); lan = l }
+            val meta = MediaMetadata(MediaMetadata.MEDIA_TYPE_GENERIC)
+            meta.putString(MediaMetadata.KEY_TITLE, p[3])
+            val info = MediaInfo.Builder(l.urlFor(p[0], p[1], p[2]))
+                .setStreamType(MediaInfo.STREAM_TYPE_LIVE)
+                .setContentType("application/x-mpegURL")
+                .setMetadata(meta).build()
+            s.remoteMediaClient?.load(MediaLoadRequestData.Builder().setMediaInfo(info).setAutoplay(true).build())
+            jsCast(true)
+        } catch (e: Exception) {
+            jsCast(false)
+        }
+    }
+
+    fun castStart(url: String, ref: String, ua: String, title: String) {
+        try {
+            val ctx = castCtx ?: CastContext.getSharedInstance(this).also {
+                castCtx = it
+                it.sessionManager.addSessionManagerListener(castListener, CastSession::class.java)
+            }
+            castPending = arrayOf(url, ref, ua, title)
+            val cur = ctx.sessionManager.currentCastSession
+            if (cur != null && cur.isConnected) { castLoad(cur); return }
+            val sel = MediaRouteSelector.Builder()
+                .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
+                .build()
+            val d = MediaRouteChooserDialog(this)
+            d.routeSelector = sel
+            d.show()
+        } catch (e: Exception) {
+            jsCast(false)
+            web.post { web.evaluateJavascript("window.__castErr&&window.__castErr()", null) }
+        }
+    }
+
+    fun castStop() {
+        try { castCtx?.sessionManager?.endCurrentSession(true) } catch (_: Exception) {}
+        castEnded()
+    }
+
+    fun isTv(): Boolean {
+        val um = getSystemService(UI_MODE_SERVICE) as? UiModeManager
+        return um?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            packageManager.hasSystemFeature("android.software.leanback") ||
+            packageManager.hasSystemFeature("amazon.hardware.fire_tv")
+    }
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (e.action == KeyEvent.ACTION_DOWN) {
+            val k = when (e.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> "up"
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "down"
+                KeyEvent.KEYCODE_MEDIA_REWIND -> "rw"
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "ff"
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> "pp"
+                KeyEvent.KEYCODE_PROG_RED -> "red"
+                else -> null
+            }
+            if (k != null) {
+                web.post { web.evaluateJavascript("window.__key&&window.__key('" + k + "')", null) }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (customView != null) hideCustom() else super.onBackPressed()
+        if (customView != null) { hideCustom(); return }
+        web.evaluateJavascript("(window.__back&&window.__back())===true") { r ->
+            if (r != "true") super@MainActivity.onBackPressed()
+        }
     }
 
     /** از صفحه صدا زده می‌شود: شروع/توقف پخش. */
@@ -302,6 +411,21 @@ class SubBridge {
         val a = MainActivity.instance ?: return
         a.runOnUiThread { a.voiceStart(lang) }
     }
+
+    @JavascriptInterface
+    fun castStart(url: String, ref: String, ua: String, title: String) {
+        val a = MainActivity.instance ?: return
+        a.runOnUiThread { a.castStart(url, ref, ua, title) }
+    }
+
+    @JavascriptInterface
+    fun castStop() {
+        val a = MainActivity.instance ?: return
+        a.runOnUiThread { a.castStop() }
+    }
+
+    @JavascriptInterface
+    fun isTv(): Boolean = MainActivity.instance?.isTv() ?: false
 
     @JavascriptInterface
     fun setTarget(t: String) { if (t in listOf("fa", "en", "es")) SubEngine.target = t }
