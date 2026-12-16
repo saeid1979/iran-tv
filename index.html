@@ -370,17 +370,9 @@
 // منابع پیش‌فرض: لیست‌های متن‌باز iptv-org (به‌روز می‌شن)
 const BASE='https://iptv-org.github.io/iptv/';
 const SOURCES={
-  '🇮🇷 ایران':BASE+'countries/ir.m3u',
   '🗣 همه‌ی کانال‌های فارسی‌زبان':BASE+'languages/fas.m3u',
-  '🇦🇿 آذربایجان':BASE+'countries/az.m3u',
-  '🇹🇷 ترکیه':BASE+'countries/tr.m3u',
-  '🇪🇸 اسپانیا':BASE+'countries/es.m3u',
   '🇯🇵 ژاپن (رسمی)':'builtin://jp',
   '🏴 باسک (ETB)':'builtin://eus',
-  '🇬🇧 بریتانیا':BASE+'countries/uk.m3u',
-  '🇺🇸 آمریکا':BASE+'countries/us.m3u',
-  '🗣 همه‌ی کانال‌های انگلیسی‌زبان':BASE+'languages/eng.m3u',
-  '🌍 همه‌ی کانال‌های دنیا':BASE+'index.m3u',
 };
 const BUILTIN={
   jp:[
@@ -435,6 +427,26 @@ const saveMine=()=>localStorage.setItem('myChannels',JSON.stringify(mine));
   saveMine();localStorage.setItem('seedIran1','1');
   if(!localStorage.getItem('lastSrc'))localStorage.setItem('lastSrc',JSON.stringify('my://'))})();
 let loadSeq=0;
+
+// ---- حذف تکراری‌ها و ادغام منابع هر کشور ----
+const nameKey=n=>String(n||'').toLowerCase().replace(/[\(\[][^\)\]]*[\)\]]/g,'').replace(/\b(hd|sd|fhd|uhd|4k|tv|channel|canal|live)\b/g,'').replace(/[^a-z0-9؀-ۿÀ-ɏЀ-ӿ぀-ヿ一-鿿]+/g,'');
+const urlKey=u=>String(u||'').toLowerCase().replace(/^https?:\/\//,'').replace(/[?#].*$/,'').replace(/\/+$/,'');
+function dedupe(list){const U=new Set(),N=new Set(),out=[];
+  for(const c of list){if(!c||!c.url)continue;const uk=urlKey(c.url),nk=nameKey(c.name);
+    if(U.has(uk))continue;if(nk&&N.has(nk))continue;U.add(uk);if(nk)N.add(nk);out.push(c)}
+  return out}
+const FTCODE={usa:'us',canada:'ca',uk:'uk',ireland:'ie',australia:'au',india:'in',japan:'jp',china:'cn',hong_kong:'hk',taiwan:'tw',korea:'kr',mongolia:'mn',kazakhstan:'kz',indonesia:'id',denmark:'dk',finland:'fi',iceland:'is',norway:'no',sweden:'se',estonia:'ee',latvia:'lv',lithuania:'lt',belgium:'be',netherlands:'nl',luxembourg:'lu',germany:'de',austria:'at',switzerland:'ch',poland:'pl',czech_republic:'cz',slovakia:'sk',hungary:'hu',romania:'ro',moldova:'md',bulgaria:'bg',france:'fr',italy:'it',portugal:'pt',spain:'es',russia:'ru',belarus:'by',ukraine:'ua',armenia:'am',azerbaijan:'az',georgia:'ge',bosnia_and_herzegovina:'ba',croatia:'hr',montenegro:'me',north_macedonia:'mk',serbia:'rs',slovenia:'si',albania:'al',kosovo:'xk',greece:'gr',cyprus:'cy',andorra:'ad',malta:'mt',monaco:'mc',san_marino:'sm',egypt:'eg',iran:'ir',iraq:'iq',israel:'il',lebanon:'lb',qatar:'qa',saudi_arabia:'sa',turkey:'tr',united_arab_emirates:'ae',argentina:'ar',chile:'cl',costa_rica:'cr',dominican_republic:'do',mexico:'mx',paraguay:'py',peru:'pe',venezuela:'ve',brazil:'br',trinidad:'tt',chad:'td',kenya:'ke',nigeria:'ng',somalia:'so'};
+const FTBY={};for(const k in FTCODE)FTBY[FTCODE[k]]=k;
+async function fetchText(url){
+  try{const r=await fetch(url);if(!r.ok)throw 0;return await r.text()}
+  catch{if(!PROXY)return '';try{const r=await fetch(wrap({url}));return r.ok?await r.text():''}catch{return ''}}}
+const ccCache={};
+async function countryChannels(code){
+  if(ccCache[code])return ccCache[code];
+  const ft=FTBY[code];
+  const [a,b]=await Promise.all([ft?fetchText(FT+'playlists/playlist_'+ft+'.m3u8'):'',fetchText(BASE+'countries/'+code+'.m3u')]);
+  const r=dedupe([...parseM3U(a),...parseM3U(b)]);
+  if(r.length)ccCache[code]=r;return r}
 async function load(url){
   const my=++loadSeq;
   if(url==='my://'){channels=mine.map(c=>({...c,mine:true}));render();return}
@@ -442,6 +454,7 @@ async function load(url){
   if(url==='recent://'){channels=ls('recent',[]).map(c=>({...c,group:c.group||'اخیر'}));render();return}
   if(url==='lic://'){try{const r=await fetch(LICENSE_API+'/channels?token='+encodeURIComponent(ls('licToken','')));if(!r.ok)throw 0;channels=parseM3U(await r.text())}catch{channels=[]}render();return}
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
+  if(url.startsWith('country://')){const r=await countryChannels(url.slice(10));if(my!==loadSeq)return;channels=r;if(!channels.length)$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">برای این کشور کانالی پیدا نشد یا اینترنت قطع است.</div>';else render();return}
   try{
     let txt=null;
     const isCustom=custom&&url===custom;
@@ -453,7 +466,7 @@ async function load(url){
       if(isCustom&&txt){try{localStorage.setItem('customCache',txt)}catch{}}
     }
     if(my!==loadSeq)return;
-    channels=parseM3U(txt);
+    channels=isCustom?parseM3U(txt):dedupe(parseM3U(txt));
     if(!channels.length&&isCustom&&/#EXT-X-/.test(txt)&&!/#EXTINF/.test(txt)){
       const nm=(prompt('این آدرس یک کانال تکی است، نه لیست. اسم کانال:','')||'').trim()||url.slice(0,40);
       mine=mine.filter(m=>m.url!==url);mine.unshift({name:nm,url,logo:'',group:'کانال من'});saveMine();
@@ -739,20 +752,26 @@ async function buildSources(){
   const grp=(label,items)=>{const g=document.createElement('optgroup');g.label=label;
     for(const [k,v] of items){const o=document.createElement('option');o.value=v;o.textContent=k;g.appendChild(o)}
     sel.appendChild(g)};
+  grp('⭐ من',[['کانال‌های من ('+mine.length+')','my://'],['🕘 اخیراً دیده‌شده','recent://']].concat(APP&&LICENSE_API&&ls('licToken','')?[['لیست JavidTv','lic://']]:[]));
   grp('⭐ پیشنهادها',Object.entries(SOURCES));
-  if(APP&&LICENSE_API&&ls('licToken',''))grp('⭐ JavidTv',[['لیست JavidTv','lic://']]);
-  grp('⭐ کانال‌های من',[['کانال‌های من ('+mine.length+')','my://'],['🕘 اخیراً دیده‌شده','recent://']]);
-  grp('🌍 همه',[['همه‌ی کانال‌های دنیا',BASE+'index.m3u']]);
-  grp('📺 Free-TV (کانال‌های رایگان و عمومی)',[['همه‌ی Free-TV',FT+'playlist.m3u8']].concat(FREETV.map(([k,n])=>[n.replace(/_/g,' '),FT+'playlists/playlist_'+k+'.m3u8'])));
-  grp('📂 دسته‌بندی‌ها',Object.entries(CATS).map(([k,v])=>[v+' ('+k+')',BASE+'categories/'+k+'.m3u']));
-  grp('🗣 زبان‌ها',Object.entries(LANGS).map(([k,v])=>[v,BASE+'languages/'+k+'.m3u']));
   let countries=[];
   try{const r=await fetch('https://iptv-org.github.io/api/countries.json');countries=await r.json()}catch{}
-  if(countries.length){
-    countries.sort((a,b)=>a.name.localeCompare(b.name));
-    grp('🏳️ همه‌ی کشورها ('+countries.length+')',countries.map(c=>[(c.flag||'')+' '+c.name,BASE+'countries/'+c.code.toLowerCase()+'.m3u']));
-  }
-  const last=ls('lastSrc',null);
+  if(!countries.length){countries=[['ir','Iran','🇮🇷'],['es','Spain','🇪🇸'],['tr','Turkey','🇹🇷'],['az','Azerbaijan','🇦🇿'],['uk','United Kingdom','🇬🇧'],['us','United States','🇺🇸']].map(([code,name,flag])=>({code:code.toUpperCase(),name,flag}))}
+  let dn=null;try{dn=new Intl.DisplayNames([UIL==='fa'?'fa':UIL],{type:'region'})}catch{}
+  const nm=c=>{let n=c.name;try{const x=dn&&dn.of(c.code==='UK'?'GB':c.code);if(x&&x!==c.code)n=x}catch{}return (c.flag||'')+' '+n};
+  const pin=['IR','ES','TR','AZ','UK','US'];
+  const coll=new Intl.Collator(UIL==='fa'?'fa':UIL);
+  const seen=new Set(),list=[];
+  for(const c of countries){if(!c.code||seen.has(c.code))continue;seen.add(c.code);list.push(c)}
+  const pins=pin.map(k=>list.find(c=>c.code===k)).filter(Boolean);
+  const rest=list.filter(c=>!pin.includes(c.code)).sort((a,b)=>coll.compare(nm(a),nm(b)));
+  grp('📌 کشورهای پرکاربرد',pins.map(c=>[nm(c),'country://'+c.code.toLowerCase()]));
+  grp('🏳️ همه‌ی کشورها ('+list.length+')',rest.map(c=>[nm(c),'country://'+c.code.toLowerCase()]));
+  grp('📂 دسته‌بندی‌ها',Object.entries(CATS).map(([k,v])=>[v,BASE+'categories/'+k+'.m3u']));
+  grp('🗣 زبان‌ها',Object.entries(LANGS).map(([k,v])=>[v,BASE+'languages/'+k+'.m3u']));
+  grp('🌍 همه',[['همه‌ی کانال‌های دنیا',BASE+'index.m3u'],['همه‌ی Free-TV',FT+'playlist.m3u8']]);
+  let last=ls('lastSrc',null);
+  const mm=typeof last==='string'&&last.match(/\/countries\/([a-z]{2})\.m3u$/);if(mm)last='country://'+mm[1];
   if(last&&[...sel.options].some(o=>o.value===last)) sel.value=last;
   load(sel.value);
 }
@@ -1085,8 +1104,9 @@ async function mvFetch(url){
   if(url==='my://')r=mine.map(c=>({...c}));
   else if(url.startsWith('builtin://'))r=(BUILTIN[url.slice(10)]||[]).map(([name,u,group])=>({name,url:u,logo:'',group}));
   else if(url==='recent://')r=ls('recent',[]);
+  else if(url.startsWith('country://'))r=await countryChannels(url.slice(10));
   else if(url==='lic://'){try{const x=await fetch(LICENSE_API+'/channels?token='+encodeURIComponent(ls('licToken','')));if(x.ok)r=parseM3U(await x.text())}catch{}}
-  else{try{let t;try{const x=await fetch(url);if(!x.ok)throw 0;t=await x.text()}catch{if(!PROXY)throw 0;const x=await fetch(wrap({url}));if(!x.ok)throw 0;t=await x.text()}r=parseM3U(t)}catch{r=[]}}
+  else{try{let t;try{const x=await fetch(url);if(!x.ok)throw 0;t=await x.text()}catch{if(!PROXY)throw 0;const x=await fetch(wrap({url}));if(!x.ok)throw 0;t=await x.text()}r=dedupe(parseM3U(t))}catch{r=[]}}
   if(r.length)mvCache[url]=r;return r}
 async function mvLoadSrc(){
   const my=++mvSeq,u=$('mvSrc').value;$('mvPL').textContent='در حال بارگذاری…';
