@@ -136,6 +136,24 @@ class MainActivity : Activity() {
         }
 
         web.webChromeClient = object : WebChromeClient() {
+            override fun onJsAlert(v: WebView?, url: String?, message: String?, r: android.webkit.JsResult): Boolean {
+                android.app.AlertDialog.Builder(this@MainActivity).setMessage(message).setCancelable(false)
+                    .setPositiveButton("OK") { _, _ -> r.confirm() }.show()
+                return true
+            }
+            override fun onJsConfirm(v: WebView?, url: String?, message: String?, r: android.webkit.JsResult): Boolean {
+                android.app.AlertDialog.Builder(this@MainActivity).setMessage(message).setCancelable(false)
+                    .setPositiveButton("OK") { _, _ -> r.confirm() }
+                    .setNegativeButton("✖") { _, _ -> r.cancel() }.show()
+                return true
+            }
+            override fun onJsPrompt(v: WebView?, url: String?, message: String?, def: String?, r: android.webkit.JsPromptResult): Boolean {
+                val et = android.widget.EditText(this@MainActivity); et.setText(def ?: "")
+                android.app.AlertDialog.Builder(this@MainActivity).setMessage(message).setView(et).setCancelable(false)
+                    .setPositiveButton("OK") { _, _ -> r.confirm(et.text.toString()) }
+                    .setNegativeButton("✖") { _, _ -> r.cancel() }.show()
+                return true
+            }
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                 if (customView != null) {
                     callback.onCustomViewHidden()

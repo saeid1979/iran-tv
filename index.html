@@ -1412,25 +1412,36 @@ $('updBtn').onclick=async()=>{
   if(verCmp(a.version,mine)>0){if(confirm('نسخه‌ی '+a.version+' آماده است. نصب شود؟'))doInstall(a.url)}
   else toast('آخرین نسخه ('+mine+') را داری ✅',3000)};
 // ---- آلارم: سر ساعت این کانال را باز کن ----
-$('alarmBtn').onclick=()=>{
+const alarmLbl=()=>{$('alarmBtn').textContent='⏰ آلارم کانال'+(ls('alarmAt',0)>Date.now()?' ✔':'')};
+function alarmUI(){
   if(!(window.JavidAndroid&&JavidAndroid.setAlarm)){toast('فقط در اپ اندروید.',3000);return}
-  if(!ls('alarmAt',0)||ls('alarmAt',0)<Date.now()){
-    if(!cur){toast('اول یک کانال انتخاب کن.',3000);return}
-    const v=(prompt('ساعت آلارم (مثلاً 07:30). کانال فعلی سر آن ساعت باز می‌شود:','07:30')||'').trim();const m=/^(\d{1,2}):(\d{2})$/.exec(v);if(!m)return;
+  let bx=$('alarmBox');if(!bx){bx=document.createElement('div');bx.id='alarmBox';
+    bx.style.cssText='position:fixed;inset:0;z-index:95;background:#000c;display:flex;align-items:center;justify-content:center';
+    bx.innerHTML='<div style="width:min(420px,92vw);background:#10162a;color:#fff;border-radius:16px;padding:16px;display:grid;gap:10px"><b>⏰ آلارم کانال</b><div id="alInfo" style="line-height:1.9;white-space:pre-wrap"></div><input id="alTime" type="time" value="07:30" style="font-size:24px;padding:10px;border-radius:10px;border:1px solid #fff4;background:#ffffff14;color:#fff"><div id="alBtns" style="display:flex;gap:8px;flex-wrap:wrap"></div></div>';
+    document.body.appendChild(bx)}
+  bx.style.display='flex';const info=$('alInfo'),btns=$('alBtns'),tm=$('alTime');btns.innerHTML='';
+  const mkb=(t,f)=>{const e=document.createElement('button');e.textContent=t;e.style.cssText='min-height:44px;border-radius:999px;border:1px solid #fff4;background:#ffffff14;color:#fff;padding:0 16px';e.onclick=f;btns.appendChild(e)};
+  const close=()=>{bx.style.display='none'};
+  const at=ls('alarmAt',0);
+  if(at&&at>Date.now()){tm.style.display='none';info.textContent='آلارم فعال است: '+new Date(at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'\n(کانال: '+(ls('alarmCh','')||'—')+')';
+    mkb('لغو آلارم',()=>{JavidAndroid.cancelAlarm();localStorage.removeItem('alarmAt');alarmLbl();close();toast('آلارم لغو شد',3000)});mkb('بستن',close);return}
+  if(!cur){tm.style.display='none';info.textContent='اول یک کانال را پخش کن، بعد آلارم بگذار.';mkb('بستن',close);return}
+  tm.style.display='';info.textContent='کانال «'+cur.name+'» سر این ساعت باز می‌شود:';
+  mkb('تنظیم آلارم',()=>{
+    const m=/^(\d{1,2}):(\d{2})$/.exec(tm.value||'');if(!m)return;
     const d=new Date();d.setHours(+m[1],+m[2],0,0);if(d<=Date.now())d.setDate(d.getDate()+1);
     JavidAndroid.setAlarm(d.getTime(),cur.name,JSON.stringify({name:cur.name,url:cur.url,logo:cur.logo||'',group:cur.group||'',ref:cur.ref,ua:cur.ua}));
-    localStorage.setItem('alarmAt',JSON.stringify(d.getTime()));
+    localStorage.setItem('alarmAt',JSON.stringify(d.getTime()));localStorage.setItem('alarmCh',JSON.stringify(cur.name));alarmLbl();
+    tm.style.display='none';btns.innerHTML='';
     setTimeout(()=>{let g={};try{g=JSON.parse(JavidAndroid.alarmDiag())}catch{}
       const ok=g.next&&Math.abs(g.next-d.getTime())<90000,t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
-      let msg=(ok?'⏰ آلارم روی '+t+' ثبت شد.':'⚠️ آلارم ثبت نشد.');
-      if(g.notif===false)msg+='\n❌ اعلان‌های JavidTv خاموش است؛ بدون آن هیچ اعلانی نمی‌آید.';
-      if(g.batteryFree===false)msg+='\n🔋 صرفه‌جویی باتری ممکن است آلارم را دیر یا بی‌صدا کند.';
-      toast(msg,7000);
-      if(g.notif===false&&confirm('اعلان‌های JavidTv خاموش است. تنظیمات اعلان باز شود؟'))JavidAndroid.openNotifSettings();
-      else if(g.batteryFree===false&&confirm('برای مطمئن بودن، صرفه‌جویی باتری برای JavidTv خاموش شود؟ (صفحه‌ی تنظیمات باز می‌شود)'))JavidAndroid.openBatterySettings()},400)}
-  else{JavidAndroid.cancelAlarm();localStorage.removeItem('alarmAt');toast('آلارم لغو شد',3000)}
-  $('alarmBtn').textContent='⏰ آلارم کانال'+(ls('alarmAt',0)>Date.now()?' ✔':'')};
-$('alarmBtn').textContent='⏰ آلارم کانال'+(ls('alarmAt',0)>Date.now()?' ✔':'');
+      info.textContent=(ok?'✅ آلارم روی '+t+' ثبت شد.':'⚠️ آلارم ثبت نشد.')+(g.notif===false?'\n❌ اعلان‌های JavidTv خاموش است؛ بدون آن اعلانی نمی‌آید.':'\n✔ اعلان‌ها روشن است.')+(g.batteryFree===false?'\n🔋 صرفه‌جویی باتری ممکن است آلارم را دیر یا بی‌صدا کند.':'');
+      if(g.notif===false)mkb('باز کردن تنظیمات اعلان',()=>JavidAndroid.openNotifSettings());
+      if(g.batteryFree===false)mkb('تنظیمات باتری',()=>JavidAndroid.openBatterySettings());
+      mkb('بستن',close)},400)});
+  mkb('بستن',close)}
+$('alarmBtn').onclick=alarmUI;
+alarmLbl();
 window.__launchPoll=()=>{try{const j=JavidAndroid.takeLaunch();if(j)window.__launch(j)}catch{}};
 setTimeout(()=>window.__launchPoll(),2500);
 window.__launch=j=>{try{const c=JSON.parse(j);if(c&&c.url){localStorage.removeItem('alarmAt');play(c)}}catch{}};
