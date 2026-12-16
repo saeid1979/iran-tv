@@ -41,11 +41,24 @@ object SubEngine {
         "it" to "https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip",
         "pt" to "https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip",
         "ru" to "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip",
-        "tr" to "https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip"
+        "tr" to "https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip",
+        "ar" to "https://alphacephei.com/vosk/models/vosk-model-ar-mgb2-0.4.zip",
+        "fa" to "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip",
+        "hi" to "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip",
+        "cn" to "https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip",
+        "ja" to "https://alphacephei.com/vosk/models/vosk-model-small-ja-0.22.zip",
+        "ko" to "https://alphacephei.com/vosk/models/vosk-model-small-ko-0.22.zip",
+        "uk" to "https://alphacephei.com/vosk/models/vosk-model-small-uk-v3-nano.zip",
+        "nl" to "https://alphacephei.com/vosk/models/vosk-model-small-nl-0.22.zip",
+        "pl" to "https://alphacephei.com/vosk/models/vosk-model-small-pl-0.22.zip",
+        "ca" to "https://alphacephei.com/vosk/models/vosk-model-small-ca-0.4.zip",
+        "cs" to "https://alphacephei.com/vosk/models/vosk-model-small-cs-0.4-rhasspy.zip",
+        "vn" to "https://alphacephei.com/vosk/models/vosk-model-small-vn-0.4.zip"
     )
     private val NAMES = mapOf(
         "en" to "انگلیسی", "es" to "اسپانیایی", "fr" to "فرانسوی", "de" to "آلمانی",
-        "it" to "ایتالیایی", "pt" to "پرتغالی", "ru" to "روسی", "tr" to "ترکی"
+        "it" to "ایتالیایی", "pt" to "پرتغالی", "ru" to "روسی", "tr" to "ترکی",
+"ar" to "عربی", "fa" to "فارسی", "hi" to "هندی", "cn" to "چینی", "ja" to "ژاپنی", "ko" to "کره‌ای", "uk" to "اوکراینی", "nl" to "هلندی", "pl" to "لهستانی", "ca" to "کاتالان", "cs" to "چکی", "vn" to "ویتنامی"
     )
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
@@ -67,6 +80,26 @@ object SubEngine {
             (if (nSkip > 0) " | ردشده $nSkip ($lastSkip)" else "")))
     fun resetDiag() { nOffer = 0; nDecOk = 0; nDecFail = 0; nPhr = 0; nTrErr = 0; nSkip = 0; lastSkip = "" }
     fun skipped(what: String) { nSkip++; lastSkip = what; diag() }
+
+    /** کد زبان مبدأ برای مترجم (کد مدل Vosk با کد گوگل فرق دارد). */
+    private fun gl(l: String) = when (l) { "cn" -> "zh-CN"; "vn" -> "vi"; else -> l }
+
+    /** جمله‌های کوتاه پشت‌سرهم (فاصله‌ی کم) را یکی می‌کند تا ترجمه کامل و روان باشد، نه ۲–۳ کلمه. */
+    private fun mergePhrases(ps: List<Phrase>): List<Phrase> {
+        val out = ArrayList<Phrase>()
+        var cur: Phrase? = null
+        for (p in ps) {
+            val c = cur
+            if (c == null) { cur = p; continue }
+            val words = c.text.split(' ').size
+            val gap = p.t - c.end
+            if (gap < 1.4 && words < 16 && !c.text.endsWith(".") && !c.text.endsWith("?")) {
+                cur = Phrase(c.t, c.text + " " + p.text, minOf(c.conf, p.conf), p.end)
+            } else { out.add(c); cur = p }
+        }
+        cur?.let { out.add(it) }
+        return out
+    }
 
     private fun send(o: JSONObject) { emit?.invoke(o.toString()) }
     private fun status(t: String) = send(JSONObject().put("type", "status").put("text", t))
@@ -155,7 +188,7 @@ object SubEngine {
         return Model(d.absolutePath).also { models[l] = it }
     }
 
-    private class Phrase(val t: Double, val text: String, val conf: Double)
+    private class Phrase(val t: Double, val text: String, val conf: Double, val end: Double = 0.0)
 
     private fun process(key: String, bytes: ByteArray) {
         val f = File.createTempFile("seg", ".ts", cache)
@@ -177,7 +210,7 @@ object SubEngine {
             if (best.isEmpty()) { diag(); return }
             nPhr += best.size
             val items = JSONArray()
-            for (p in best) {
+            for (p in mergePhrases(best)) {
                 val fa = try { translate(p.text, bestLang) } catch (e: Exception) { nTrErr++; p.text }
                 items.put(JSONObject().put("t", p.t).put("text", fa))
             }
@@ -207,21 +240,23 @@ object SubEngine {
             if (text.length < 2) continue
             val words = j.optJSONArray("result")
             var t = 0.0
+            var te = 0.0
             var conf = 0.6
             if (words != null && words.length() > 0) {
                 t = words.getJSONObject(0).optDouble("start", 0.0)
+                te = words.getJSONObject(words.length() - 1).optDouble("end", t)
                 var sum = 0.0
                 for (i in 0 until words.length()) sum += words.getJSONObject(i).optDouble("conf", 0.6)
                 conf = sum / words.length()
             }
-            out.add(Phrase(t, text, conf))
+            out.add(Phrase(t, text, conf, te))
         }
         return out
     }
 
     private fun translate(text: String, sl: String): String {
         val url = "https://translate.googleapis.com/translate_a/single".toHttpUrl().newBuilder()
-            .addQueryParameter("client", "gtx").addQueryParameter("sl", sl)
+            .addQueryParameter("client", "gtx").addQueryParameter("sl", gl(sl))
             .addQueryParameter("tl", target).addQueryParameter("dt", "t").addQueryParameter("q", text).build()
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) throw RuntimeException("translate " + r.code)

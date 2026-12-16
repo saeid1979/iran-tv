@@ -276,7 +276,7 @@
       <button id="proxyBtn">⚙ پراکسی</button>
       </div></div>
       <div class="tg"><b>🅰 زیرنویس</b><div class="tr">
-      <select id="subLang" title="زبان صدای کانال (خودکار: انگلیسی یا اسپانیایی را خودش تشخیص می‌دهد)"><option value="auto">صدا: خودکار</option><option value="en">صدا: انگلیسی</option><option value="es">صدا: اسپانیایی</option><option value="fr">صدا: فرانسوی</option><option value="de">صدا: آلمانی</option><option value="it">صدا: ایتالیایی</option><option value="pt">صدا: پرتغالی</option><option value="ru">صدا: روسی</option><option value="tr">صدا: ترکی</option></select>
+      <select id="subLang" title="زبان صدای کانال (خودکار: انگلیسی یا اسپانیایی را خودش تشخیص می‌دهد)"><option value="auto">صدا: خودکار</option><option value="en">صدا: انگلیسی</option><option value="es">صدا: اسپانیایی</option><option value="fr">صدا: فرانسوی</option><option value="de">صدا: آلمانی</option><option value="it">صدا: ایتالیایی</option><option value="pt">صدا: پرتغالی</option><option value="ru">صدا: روسی</option><option value="tr">صدا: ترکی</option><option value="ar">صدا: عربی</option><option value="fa">صدا: فارسی</option><option value="hi">صدا: هندی</option><option value="cn">صدا: چینی</option><option value="ja">صدا: ژاپنی</option><option value="ko">صدا: کره‌ای</option><option value="uk">صدا: اوکراینی</option><option value="nl">صدا: هلندی</option><option value="pl">صدا: لهستانی</option><option value="ca">صدا: کاتالان</option><option value="cs">صدا: چکی</option><option value="vn">صدا: ویتنامی</option></select>
       <button id="subBtn">🅰 زیرنویس فارسی (خاموش)</button>
       <button id="subSz" title="اندازه‌ی زیرنویس">Aa اندازه: متوسط</button>
       <button id="subCol" title="رنگ زیرنویس">🎨 رنگ: سفید</button>
@@ -600,7 +600,7 @@ function play(c,direct){
 const SUBS='http://localhost:8788';
 const SUBDELAY=15;            // پخش را این‌قدر ثانیه از زنده عقب می‌اندازیم تا زیرنویس همزمان برسد
 let subDelayed=false,subQ=[],subLangShown='';
-const LANGNAME={en:'انگلیسی',es:'اسپانیایی',fr:'فرانسوی',de:'آلمانی',it:'ایتالیایی',pt:'پرتغالی',ru:'روسی',tr:'ترکی',ar:'عربی'};
+const LANGNAME={ar:'عربی',fa:'فارسی',hi:'هندی',cn:'چینی',ja:'ژاپنی',ko:'کره‌ای',uk:'اوکراینی',nl:'هلندی',pl:'لهستانی',ca:'کاتالان',cs:'چکی',vn:'ویتنامی',en:'انگلیسی',es:'اسپانیایی',fr:'فرانسوی',de:'آلمانی',it:'ایتالیایی',pt:'پرتغالی',ru:'روسی',tr:'ترکی',ar:'عربی'};
 function syncDelay(on){
   subDelayed=false;
   if(!hls)return;
@@ -670,7 +670,8 @@ window.__subEvt=s=>{
     if(d.u===curSegKey&&!capsSeen)playSeg(d.items,Date.now()-curSegT0)}};
 function subStartApp(){
   const lang=$('subLang').value;
-  if(!JavidAndroid.modelsReady(lang)&&!confirm('برای زیرنویس روی گوشی، مدل تشخیص گفتار دانلود می‌شود (حدود ۴۰ مگابایت برای هر زبان؛ فقط یک‌بار). ادامه؟'))return;
+  const MB={ar:318,fa:53,hi:42,cn:42,ja:48,ko:82,uk:73,nl:39,pl:50,ca:42,cs:44,vn:32,tr:35}[lang]||40;
+  if(!JavidAndroid.modelsReady(lang)&&!confirm('برای زیرنویس روی گوشی، مدل تشخیص گفتار دانلود می‌شود (حدود '+(lang==='auto'?80:MB)+' مگابایت؛ فقط یک‌بار'+(MB>200?'؛ حجم زیاد است، بهتر است با وای‌فای باشی':'')+'). ادامه؟'))return;
   appSub=true;JavidAndroid.start(lang);syncDelay(true);
   $('subBtn').textContent='🅰 زیرنویس فارسی (روشن)'}
 function subStopApp(){
@@ -1011,18 +1012,31 @@ async function trFa(t){
   const r=await fetch(PROXY?wrap({url:u}):u);if(!r.ok)throw 0;
   const j=await r.json();const out=(j[0]||[]).map(x=>x[0]).join('')||t;
   trCache.set(t,out);if(trCache.size>300)trCache.delete(trCache.keys().next().value);return out}
+let capBuf='',capT=null,capLast='';
+function capFlush(){
+  const txt=capBuf.trim();capBuf='';if(!txt||txt===capLast)return;capLast=txt;
+  trFa(txt).then(o=>showSub(o,txt)).catch(()=>showSub(txt))}
+let capPrev='';
+function capPush(txt){
+  if(txt===capPrev||capBuf.endsWith(txt))return;
+  const raw=txt;if(capPrev&&txt.startsWith(capPrev))txt=txt.slice(capPrev.length).trim();capPrev=raw;if(!txt)return;
+  // کاپشن‌های کانال تکه‌تکه می‌آیند؛ تا پایان جمله یا مکث کوتاه جمع می‌کنیم و یک‌جا ترجمه می‌کنیم
+  capBuf=(capBuf+' '+txt).replace(/\s+/g,' ').trim().slice(-220);
+  clearTimeout(capT);
+  if(/[.!?؟。]['"”]?$/.test(capBuf)||capBuf.length>140)capFlush();
+  else capT=setTimeout(capFlush,1400)}
 function hookCaps(h){
-  capsSeen=false;
+  capsSeen=false;capBuf='';
   const on=t=>{
     if(t.__jv)return;t.__jv=1;
     try{t.mode='hidden'}catch{}
-    t.addEventListener('cuechange',async()=>{
+    t.addEventListener('cuechange',()=>{
       const cs=t.activeCues;if(!cs||!cs.length)return;
       const txt=[...cs].map(c=>(c.text||'').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim()).filter(Boolean).join(' ');
       if(!txt)return;
       if(!(appSub||es)){feedLine(txt,'');return}
       if(!capsSeen){capsSeen=true;$('subDiag').textContent='✅ از زیرنویس خود کانال استفاده می‌شود (ترجمه‌ی فوری)';appTimers.forEach(clearTimeout);appTimers=[]}
-      try{showSub(await trFa(txt),txt)}catch{showSub(txt)}})};
+      capPush(txt)})};
   const scan=()=>{for(const t of video.textTracks)on(t)};
   video.textTracks.onaddtrack=scan;
   h.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,(_,d)=>{
