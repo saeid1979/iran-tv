@@ -475,13 +475,10 @@ class SubBridge {
     }
 
     @JavascriptInterface
-    fun setAlarm(atMs: Double, name: String, ch: String) {
-        val a = MainActivity.instance ?: return
-        AlarmReceiver.set(a, atMs.toLong(), name, ch)
+    fun setAlarm(atMs: Double, name: String, ch: String): String {
+        val a = MainActivity.instance ?: return "no-activity"
+        return try { AlarmReceiver.set(a, atMs.toLong(), name, ch); "" } catch (e: Throwable) { e.toString().take(160) }
     }
-
-    @JavascriptInterface
-    fun takeLaunch(): String { val a = MainActivity.instance ?: return ""; val v = a.pendingLaunch; a.pendingLaunch = ""; return v }
 
     /** وضعیت آلارم برای عیب‌یابی: اعلان‌ها روشن؟ آلارم ثبت شده؟ صرفه‌جویی باتری؟ */
     @JavascriptInterface

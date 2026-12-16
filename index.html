@@ -1430,7 +1430,8 @@ function alarmUI(){
   mkb('تنظیم آلارم',()=>{
     const m=/^(\d{1,2}):(\d{2})$/.exec(tm.value||'');if(!m)return;
     const d=new Date();d.setHours(+m[1],+m[2],0,0);if(d<=Date.now())d.setDate(d.getDate()+1);
-    JavidAndroid.setAlarm(d.getTime(),cur.name,JSON.stringify({name:cur.name,url:cur.url,logo:cur.logo||'',group:cur.group||'',ref:cur.ref,ua:cur.ua}));
+    let err='';try{err=JavidAndroid.setAlarm(d.getTime(),cur.name,JSON.stringify({name:cur.name,url:cur.url,logo:cur.logo||'',group:cur.group||'',ref:cur.ref,ua:cur.ua}))||''}catch(e){err='JS: '+(e&&e.message||e)}
+    if(err){tm.style.display='none';btns.innerHTML='';info.textContent='❌ آلارم ثبت نشد.\nدلیل فنی: '+err;mkb('بستن',close);return}
     localStorage.setItem('alarmAt',JSON.stringify(d.getTime()));localStorage.setItem('alarmCh',JSON.stringify(cur.name));alarmLbl();
     tm.style.display='none';btns.innerHTML='';
     setTimeout(()=>{let g={};try{g=JSON.parse(JavidAndroid.alarmDiag())}catch{}
