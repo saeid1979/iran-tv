@@ -248,7 +248,7 @@
 
 <main>
   <section class="player">
-    <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div><div id="gest"></div><div id="gtip"></div><div id="ovl"><button id="oPrev" title="کانال قبلی">⏮</button><button id="oMute" title="صدا">🔊</button><button id="oRep" title="جملهٔ قبل">🔁</button><button id="oSub" title="زیرنویس">🅰</button><button id="oFs" title="تمام‌صفحه">⛶</button><button id="oNext" title="کانال بعدی">⏭</button></div></div>
+    <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div><div id="gest"></div><div id="gtip"></div><div id="ovl"><button id="oPrev" title="کانال قبلی">⏮</button><button id="oMute" title="صدا">🔊</button><button id="oRep" title="جملهٔ قبل">🔁</button><button id="oPin" title="ذخیرهٔ جملهٔ فعلی">📌</button><button id="oSub" title="زیرنویس">🅰</button><button id="oFs" title="تمام‌صفحه">⛶</button><button id="oNext" title="کانال بعدی">⏭</button></div></div>
     <div class="info"><b id="title">یه کانال انتخاب کن</b><span id="status"></span><span id="subDiag"></span></div>
     <div id="tick"><div id="tickIn"></div></div>
     <div id="tools">
@@ -261,6 +261,7 @@
     <div id="toolsMore">
       <div class="tg"><b>🎓 زبان‌آموزی</b><div class="tr">
       <button id="repBtn" title="۶ ثانیه عقب و پخش دوباره">🔁 جملهٔ قبل</button>
+      <button id="pinBtn" title="ذخیرهٔ جملهٔ فعلی در دفترچه">📌 ذخیرهٔ جمله</button>
       <button id="slowBtn" title="سرعت پخش">🐢 سرعت: ۱×</button>
       </div></div>
       <div class="tg"><b>⏪ عقب‌بردن</b><div class="tr">
@@ -357,6 +358,7 @@
   <button id="kwBtn">🔔 هشدار موضوع</button>
   <button id="learnBtn">🎓 زبان‌آموزی: خاموش</button>
   <select id="llSel" title="زبانی که یاد می‌گیری"><option value="">🎯 زبانی که یاد می‌گیرم: همه</option><option value="en">🇬🇧 English</option><option value="es">🇪🇸 Español</option><option value="tr">🇹🇷 Türkçe</option><option value="ar">🇸🇦 العربية</option><option value="de">🇩🇪 Deutsch</option><option value="fr">🇫🇷 Français</option><option value="it">🇮🇹 Italiano</option><option value="pt">🇵🇹 Português</option><option value="ru">🇷🇺 Русский</option></select>
+  <button id="noteBtn">📓 دفترچه‌ی جمله‌ها</button>
   <button id="vocBtn">⭐ واژه‌های من و مرور روزانه</button>
   <button id="tickBtn">📰 نوار خبر</button>
   <button id="scoreBtn">⚽ نتیجه‌ی زنده</button>
@@ -999,7 +1001,7 @@ let ovlT=0;
 function showOvl(){const o=$('ovl');o.classList.add('on');$('oMute').textContent=video.muted||video.volume===0?'🔇':'🔊';clearTimeout(ovlT);ovlT=setTimeout(()=>o.classList.remove('on'),4000)}
 $('oPrev').onclick=()=>{step(-1);showOvl()};$('oNext').onclick=()=>{step(1);showOvl()};
 $('oMute').onclick=()=>{video.muted=!video.muted;showOvl()};
-$('oRep').onclick=()=>{doRep();showOvl()};$('oSub').onclick=()=>{$('subBtn').click();showOvl()};
+$('oPin').onclick=()=>{pinSub();showOvl()};$('oRep').onclick=()=>{doRep();showOvl()};$('oSub').onclick=()=>{$('subBtn').click();showOvl()};
 $('oFs').onclick=()=>{$('fsBtn').click();showOvl()};
 $('vwrap').addEventListener('click',e=>{if(e.target.closest('#ovl'))return;if(!document.fullscreenElement&&e.target!==video&&e.target.id!=='vwrap'&&e.target.id!=='sub')return;showOvl()});
 $('gest').addEventListener('touchend',()=>setTimeout(showOvl,0));
@@ -1144,7 +1146,7 @@ function rewind(sec){const v=$('v');if(!v||!v.seekable||!v.seekable.length)retur
   const lo=v.seekable.start(0),t=v.currentTime-sec;v.currentTime=Math.max(lo,t);
   if(t<lo){try{alert('بیشتر از این عقب نرفته‌ایم؛ فقط از لحظه‌ای که پخش را شروع کردی (تا ۱۵ دقیقه) در دسترس است.')}catch{}}}
 const doRep=()=>{const v=$('v');if(v.seekable&&v.seekable.length){v.currentTime=Math.max(v.seekable.start(0),v.currentTime-6)}v.play();toast('🔁')};
-$('repBtn').onclick=doRep;
+$('repBtn').onclick=doRep;$('pinBtn').onclick=pinSub;$('noteBtn').onclick=openNotes;
 const SPD=[1,.75,.5],spdUI=()=>{const r=$('v').playbackRate;$('slowBtn').textContent='🐢 سرعت: '+(r===1?'۱×':r===.75?'۰٫۷۵×':'۰٫۵×')};
 $('slowBtn').onclick=()=>{const v=$('v');v.playbackRate=SPD[(SPD.indexOf(v.playbackRate)+1)%SPD.length]||1;spdUI()};
 $('rw10').onclick=()=>rewind(10);$('rw60').onclick=()=>rewind(60);$('rw300').onclick=()=>rewind(300);
@@ -1354,6 +1356,31 @@ function openCards(mode){
   if(mode==='quiz')startQuiz();else draw()}
 $('vocBtn').onclick=()=>openCards();$('revBtn').onclick=()=>openCards();
 $('llSel').value=learnLang;$('llSel').onchange=()=>{learnLang=$('llSel').value;localStorage.setItem('learnLang',JSON.stringify(learnLang));toast(learnLang?'🎯 کانال‌های «آموزش زبان» روی این زبان فیلتر می‌شوند':'همه‌ی زبان‌ها')};revCount();
+// ---- دفترچه‌ی جمله‌ها: متن جمله + ترجمه (بدون ضبط تصویر/صدای شبکه) ----
+function pinSub(){const s=lastSub;if(!s||!(s.t||s.o)){toast('هنوز زیرنویسی نیامده');return}
+  const L=ls('notebook',[]);const key=s.o||s.t;if(L.some(x=>(x.o||x.t)===key)){toast('قبلاً ذخیره شده');return}
+  L.unshift({o:s.o,t:s.t,ch:(typeof cur!=='undefined'&&cur&&cur.name)||'',l:learnLang||(typeof subLangShown!=='undefined'?subLangShown:'')||guessLang(s.o||''),d:Date.now()});
+  localStorage.setItem('notebook',JSON.stringify(L.slice(0,300)));toast('📌 در دفترچه ذخیره شد ('+Math.min(L.length,300)+')')}
+function openNotes(){
+  let box=document.getElementById('nb');if(!box){box=document.createElement('div');box.id='nb';
+    box.style.cssText='position:fixed;inset:0;z-index:90;background:#0b1020f5;color:#fff;display:flex;flex-direction:column;gap:10px;padding:14px;direction:rtl';document.body.appendChild(box)}
+  box.style.display='flex';
+  const draw=()=>{box.textContent='';const L=ls('notebook',[]);
+    const top=document.createElement('div');top.style.cssText='display:flex;gap:8px;align-items:center';
+    const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='min-height:44px;border-radius:12px;padding:0 14px;border:1px solid #ffffff55;background:#ffffff18;color:#fff';b.onclick=f;return b};
+    const ttl=document.createElement('b');ttl.style.flex='1';ttl.textContent='📓 دفترچه‌ی جمله‌ها ('+L.length+')';
+    top.append(ttl,mk('📋 کپی همه',()=>{const tx=L.map(x=>(x.o?x.o+'\n':'')+x.t).join('\n\n');try{navigator.clipboard.writeText(tx);toast('کپی شد')}catch{toast('کپی ممکن نشد')}}),mk('بستن',()=>box.style.display='none'));
+    const list=document.createElement('div');list.style.cssText='flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px';
+    if(!L.length){const e=document.createElement('div');e.style.opacity='.8';e.textContent='هنوز جمله‌ای ذخیره نکرده‌ای. هنگام تماشا دکمهٔ «📌» را روی تصویر بزن تا جملهٔ فعلی با ترجمه‌اش اینجا ذخیره شود.';list.appendChild(e)}
+    L.forEach((x,i)=>{const c=document.createElement('div');c.style.cssText='border:1px solid #ffffff30;border-radius:12px;padding:10px;background:#ffffff0c';
+      if(x.o){const o=document.createElement('div');o.dir='auto';o.style.cssText='font-size:17px;font-weight:600;text-align:left';o.textContent=x.o;c.appendChild(o)}
+      const t=document.createElement('div');t.style.cssText='color:#7dd3fc;margin-top:4px';t.textContent=x.t;c.appendChild(t);
+      const m=document.createElement('div');m.style.cssText='display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px;opacity:.9';
+      const info=document.createElement('span');info.style.flex='1';info.textContent=(x.ch||'')+' · '+new Date(x.d).toLocaleDateString();
+      m.append(info,mk('🔊',()=>say(x.o||x.t,x.l)),mk('⭐',()=>{const V=ls('vocab',[]);if(!V.some(v=>v[0]===(x.o||x.t)))V.unshift([(x.o||x.t).slice(0,160),x.t,'',0,Date.now(),x.l||learnLang,0]);localStorage.setItem('vocab',JSON.stringify(V.slice(0,500)));revCount();toast('به واژه‌ها اضافه شد')}),mk('✖',()=>{const A=ls('notebook',[]);A.splice(i,1);localStorage.setItem('notebook',JSON.stringify(A));draw()}));
+      c.appendChild(m);list.appendChild(c)});
+    box.append(top,list)};
+  draw()}
 // ---- رادیو (فقط صدا، کم‌مصرف) ----
 let radioOn=false;
 function setRadio(on){radioOn=on;$('vwrap').classList.toggle('radio',on);$('radBtn').textContent=on?'📺 تصویر':'🎧 رادیو';
