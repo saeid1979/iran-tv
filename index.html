@@ -370,7 +370,7 @@
 // منابع پیش‌فرض: لیست‌های متن‌باز iptv-org (به‌روز می‌شن)
 const BASE='https://iptv-org.github.io/iptv/';
 const SOURCES={
-  '🗣 همه‌ی کانال‌های فارسی‌زبان':BASE+'languages/fas.m3u',
+  '🗣 شبکه‌های فارسی‌زبان (ایران + ماهواره)':'persian://',
   '🇯🇵 ژاپن (رسمی)':'builtin://jp',
   '🏴 باسک (ETB)':'builtin://eus',
 };
@@ -440,12 +440,18 @@ const FTBY={};for(const k in FTCODE)FTBY[FTCODE[k]]=k;
 async function fetchText(url){
   try{const r=await fetch(url);if(!r.ok)throw 0;return await r.text()}
   catch{if(!PROXY)return '';try{const r=await fetch(wrap({url}));return r.ok?await r.text():''}catch{return ''}}}
+const PERS='https://raw.githubusercontent.com/shayanline/iptv-iran/main/playlists/';
+const tagIR=l=>l.map(c=>(/\[IR\]/i.test(c.name)?{...c,geoIR:true}:c));
+async function persianChannels(){
+  if(ccCache.persian)return ccCache.persian;
+  let t=await fetchText(PERS+(UIL==='fa'?'fa':'en')+'/iran.m3u');if(!t)t=await fetchText(PERS+'iran.m3u');
+  const r=tagIR(dedupe(parseM3U(t)));if(r.length)ccCache.persian=r;return r}
 const ccCache={};
 async function countryChannels(code){
   if(ccCache[code])return ccCache[code];
   const ft=FTBY[code];
-  const [a,b]=await Promise.all([ft?fetchText(FT+'playlists/playlist_'+ft+'.m3u8'):'',fetchText(BASE+'countries/'+code+'.m3u')]);
-  const r=dedupe([...parseM3U(a),...parseM3U(b)]);
+  const [a,b,pers]=await Promise.all([ft?fetchText(FT+'playlists/playlist_'+ft+'.m3u8'):'',fetchText(BASE+'countries/'+code+'.m3u'),code==='ir'?persianChannels():[]]);
+  const r=tagIR(dedupe([...pers,...parseM3U(a),...parseM3U(b)]));
   if(r.length)ccCache[code]=r;return r}
 async function load(url){
   const my=++loadSeq;
@@ -454,6 +460,7 @@ async function load(url){
   if(url==='recent://'){channels=ls('recent',[]).map(c=>({...c,group:c.group||'اخیر'}));render();return}
   if(url==='lic://'){try{const r=await fetch(LICENSE_API+'/channels?token='+encodeURIComponent(ls('licToken','')));if(!r.ok)throw 0;channels=parseM3U(await r.text())}catch{channels=[]}render();return}
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
+  if(url==='persian://'){const r=await persianChannels();if(my!==loadSeq)return;channels=r;if(!channels.length)$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">لیست فارسی‌زبان لود نشد. اینترنت را چک کن.</div>';else render();return}
   if(url.startsWith('country://')){const r=await countryChannels(url.slice(10));if(my!==loadSeq)return;channels=r;if(!channels.length)$('list').innerHTML='<div class="now" style="display:block;line-height:1.9">برای این کشور کانالی پیدا نشد یا اینترنت قطع است.</div>';else render();return}
   try{
     let txt=null;
@@ -483,15 +490,15 @@ function render(){
   const items=visItems();
   $('list').innerHTML='';
   if(!items.length){$('list').innerHTML='<div class="now">کانالی پیدا نشد</div>';return}
-  const isMy=$('src').value==='my://';
+  const isMy=$('src').value==='my://',isGrp=/^(persian:\/\/|country:\/\/ir$)/.test($('src').value);
   if(isMy)items.sort((a,b)=>grpIdx(a)-grpIdx(b));
   let lastG=null;
   for(const c of items.slice(0,limit)){
-    if(isMy&&c.group!==lastG){lastG=c.group;const h=document.createElement('div');h.className='gh';h.textContent='🗂 '+(c.group||'بدون دسته');$('list').appendChild(h)}
+    if((isMy||isGrp)&&c.group!==lastG){lastG=c.group;const h=document.createElement('div');h.className='gh';h.textContent='🗂 '+(c.group||'بدون دسته');$('list').appendChild(h)}
     const d=document.createElement('div');
     d.className='ch'+(cur&&cur.url===c.url?' on':'')+(c.dead?' dead':'');
     d.innerHTML=`<img loading="lazy" src="${c.logo}" onerror="this.style.visibility='hidden'">
-      <div class="n">${esc(c.name)}<small>${esc(c.group)}${c.ok===true?' • ✅ سالم':(c.ok===false&&c.why?' • ❌ '+esc(c.why):'')}</small></div>
+      <div class="n">${esc(c.name)}<small>${isGrp?'':esc(c.group)}${c.geoIR?' 🇮🇷 فقط IP ایران':''}${c.ok===true?' • ✅ سالم':(c.ok===false&&c.why?' • ❌ '+esc(c.why):'')}</small></div>
       ${c.mine?'<button class="fav up" title="به بالا">⬆</button><button class="fav edt" title="ویرایش">✏️</button><button class="fav del" title="حذف">✖</button>':''}<button class="fav ${favs.has(c.url)?'on':''}">★</button>`;
     const del=d.querySelector('.del'); if(del) del.onclick=e=>{e.stopPropagation();
       if(confirm('این کانال حذف شود؟')){mine=mine.filter(m=>m.url!==c.url);saveMine();load('my://')}};
@@ -1104,6 +1111,7 @@ async function mvFetch(url){
   if(url==='my://')r=mine.map(c=>({...c}));
   else if(url.startsWith('builtin://'))r=(BUILTIN[url.slice(10)]||[]).map(([name,u,group])=>({name,url:u,logo:'',group}));
   else if(url==='recent://')r=ls('recent',[]);
+  else if(url==='persian://')r=await persianChannels();
   else if(url.startsWith('country://'))r=await countryChannels(url.slice(10));
   else if(url==='lic://'){try{const x=await fetch(LICENSE_API+'/channels?token='+encodeURIComponent(ls('licToken','')));if(x.ok)r=parseM3U(await x.text())}catch{}}
   else{try{let t;try{const x=await fetch(url);if(!x.ok)throw 0;t=await x.text()}catch{if(!PROXY)throw 0;const x=await fetch(wrap({url}));if(!x.ok)throw 0;t=await x.text()}r=dedupe(parseM3U(t))}catch{r=[]}}
