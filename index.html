@@ -1423,6 +1423,8 @@ $('alarmBtn').onclick=()=>{
   else{JavidAndroid.cancelAlarm();localStorage.removeItem('alarmAt');toast('آلارم لغو شد',3000)}
   $('alarmBtn').textContent='⏰ آلارم کانال'+(ls('alarmAt',0)>Date.now()?' ✔':'')};
 $('alarmBtn').textContent='⏰ آلارم کانال'+(ls('alarmAt',0)>Date.now()?' ✔':'');
+window.__launchPoll=()=>{try{const j=JavidAndroid.takeLaunch();if(j)window.__launch(j)}catch{}};
+setTimeout(()=>window.__launchPoll(),2500);
 window.__launch=j=>{try{const c=JSON.parse(j);if(c&&c.url){localStorage.removeItem('alarmAt');play(c)}}catch{}};
 // ---- کنترل از گوشی (روی تلویزیون) ----
 $('remBtn').onclick=()=>{

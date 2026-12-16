@@ -63,16 +63,28 @@ class MainActivity : Activity() {
     private var isPlaying = false
     var remote: RemoteServer? = null
 
+    @Volatile var pendingLaunch: String = ""
+
+    private fun grabLaunch(intent: Intent?) {
+        val ch = intent?.getStringExtra("alarmCh") ?: return
+        if (ch.isNotEmpty()) { pendingLaunch = ch; intent.removeExtra("alarmCh") }
+    }
+
+    private fun pushLaunch() {
+        if (pendingLaunch.isEmpty()) return
+        web.post { web.evaluateJavascript("window.__launchPoll&&window.__launchPoll()", null) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val ch = intent.getStringExtra("alarmCh") ?: return
-        if (ch.isNotEmpty()) web.post { web.evaluateJavascript("window.__launch&&window.__launch(" + JSONObject.quote(ch) + ")", null) }
+        grabLaunch(intent); pushLaunch()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CrashStore.install(applicationContext)
+        grabLaunch(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         web = WebView(this)
         setContentView(web)
@@ -363,6 +375,7 @@ class MainActivity : Activity() {
     }
 
     override fun onResume() {
+        pushLaunch()
         super.onResume()
         web.onResume()
     }
@@ -448,6 +461,9 @@ class SubBridge {
         val a = MainActivity.instance ?: return
         AlarmReceiver.set(a, atMs.toLong(), name, ch)
     }
+
+    @JavascriptInterface
+    fun takeLaunch(): String { val a = MainActivity.instance ?: return ""; val v = a.pendingLaunch; a.pendingLaunch = ""; return v }
 
     @JavascriptInterface
     fun cancelAlarm() { val a = MainActivity.instance ?: return; AlarmReceiver.cancel(a) }
