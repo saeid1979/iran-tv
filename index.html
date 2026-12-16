@@ -1419,7 +1419,15 @@ $('alarmBtn').onclick=()=>{
     const v=(prompt('ساعت آلارم (مثلاً 07:30). کانال فعلی سر آن ساعت باز می‌شود:','07:30')||'').trim();const m=/^(\d{1,2}):(\d{2})$/.exec(v);if(!m)return;
     const d=new Date();d.setHours(+m[1],+m[2],0,0);if(d<=Date.now())d.setDate(d.getDate()+1);
     JavidAndroid.setAlarm(d.getTime(),cur.name,JSON.stringify({name:cur.name,url:cur.url,logo:cur.logo||'',group:cur.group||'',ref:cur.ref,ua:cur.ua}));
-    localStorage.setItem('alarmAt',JSON.stringify(d.getTime()));toast('آلارم روی '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+' تنظیم شد ⏰',4000)}
+    localStorage.setItem('alarmAt',JSON.stringify(d.getTime()));
+    setTimeout(()=>{let g={};try{g=JSON.parse(JavidAndroid.alarmDiag())}catch{}
+      const ok=g.next&&Math.abs(g.next-d.getTime())<90000,t=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+      let msg=(ok?'⏰ آلارم روی '+t+' ثبت شد.':'⚠️ آلارم ثبت نشد.');
+      if(g.notif===false)msg+='\n❌ اعلان‌های JavidTv خاموش است؛ بدون آن هیچ اعلانی نمی‌آید.';
+      if(g.batteryFree===false)msg+='\n🔋 صرفه‌جویی باتری ممکن است آلارم را دیر یا بی‌صدا کند.';
+      toast(msg,7000);
+      if(g.notif===false&&confirm('اعلان‌های JavidTv خاموش است. تنظیمات اعلان باز شود؟'))JavidAndroid.openNotifSettings();
+      else if(g.batteryFree===false&&confirm('برای مطمئن بودن، صرفه‌جویی باتری برای JavidTv خاموش شود؟ (صفحه‌ی تنظیمات باز می‌شود)'))JavidAndroid.openBatterySettings()},400)}
   else{JavidAndroid.cancelAlarm();localStorage.removeItem('alarmAt');toast('آلارم لغو شد',3000)}
   $('alarmBtn').textContent='⏰ آلارم کانال'+(ls('alarmAt',0)>Date.now()?' ✔':'')};
 $('alarmBtn').textContent='⏰ آلارم کانال'+(ls('alarmAt',0)>Date.now()?' ✔':'');

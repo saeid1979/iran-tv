@@ -465,6 +465,31 @@ class SubBridge {
     @JavascriptInterface
     fun takeLaunch(): String { val a = MainActivity.instance ?: return ""; val v = a.pendingLaunch; a.pendingLaunch = ""; return v }
 
+    /** وضعیت آلارم برای عیب‌یابی: اعلان‌ها روشن؟ آلارم ثبت شده؟ صرفه‌جویی باتری؟ */
+    @JavascriptInterface
+    fun alarmDiag(): String {
+        val a = MainActivity.instance ?: return "{}"
+        val am = a.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager
+        val pm = a.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        val o = JSONObject()
+        o.put("notif", androidx.core.app.NotificationManagerCompat.from(a).areNotificationsEnabled())
+        o.put("next", am.nextAlarmClock?.triggerTime ?: 0L)
+        o.put("batteryFree", pm.isIgnoringBatteryOptimizations(a.packageName))
+        return o.toString()
+    }
+
+    @JavascriptInterface
+    fun openNotifSettings() {
+        val a = MainActivity.instance ?: return
+        a.runOnUiThread { a.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, a.packageName)) }
+    }
+
+    @JavascriptInterface
+    fun openBatterySettings() {
+        val a = MainActivity.instance ?: return
+        a.runOnUiThread { a.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    }
+
     @JavascriptInterface
     fun cancelAlarm() { val a = MainActivity.instance ?: return; AlarmReceiver.cancel(a) }
 
