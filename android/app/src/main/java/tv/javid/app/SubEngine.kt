@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -29,6 +30,11 @@ object SubEngine {
     @Volatile var enabled = false
     @Volatile var lang = "auto"
     @Volatile var target = "fa"
+    @Volatile var cloud = true
+    private const val CLOUD_URL = "https://javidtv-license.s-javid79.workers.dev"
+    @Volatile private var nCloudErr = 0
+    @Volatile private var nCloud = 0
+    @Volatile private var cloudWarned = false
     lateinit var dir: File
     lateinit var cache: File
     var emit: ((String) -> Unit)? = null
@@ -76,7 +82,7 @@ object SubEngine {
     @Volatile private var nSkip = 0
     @Volatile private var lastSkip = ""
     private fun diag() = send(JSONObject().put("type", "diag").put("text",
-        "زیرنویس: تکه‌ها $nOffer | رمزگشایی ✓$nDecOk ✗$nDecFail | جمله‌ها $nPhr | خطای ترجمه $nTrErr" +
+        "زیرنویس: تکه‌ها $nOffer | رمزگشایی ✓$nDecOk ✗$nDecFail | جمله‌ها $nPhr | ابر ✓$nCloud ✗$nCloudErr | خطای ترجمه $nTrErr" +
             (if (nSkip > 0) " | ردشده $nSkip ($lastSkip)" else "")))
     fun resetDiag() { nOffer = 0; nDecOk = 0; nDecFail = 0; nPhr = 0; nTrErr = 0; nSkip = 0; lastSkip = "" }
     fun skipped(what: String) { nSkip++; lastSkip = what; diag() }
@@ -106,11 +112,18 @@ object SubEngine {
     private fun modelDir(l: String) = File(dir, "vosk-$l")
     private fun langs() = if (lang == "auto") listOf("en", "es") else listOf(lang)
 
-    fun ready(l: String): Boolean =
+    fun ready(l: String): Boolean = (cloud && License.tokenValue().isNotEmpty()) ||
         (if (l == "auto") listOf("en", "es") else listOf(l)).all { File(modelDir(it), "conf").exists() }
 
     fun start(l: String) {
         resetDiag()
+        nCloud = 0; nCloudErr = 0; cloudWarned = false
+        if (cloud && License.tokenValue().isNotEmpty()) {
+            lang = if (l == "auto" || MODEL_URL.containsKey(l)) l else "auto"
+            enabled = true
+            status("زیرنویس ابری فعال شد (هر زبانی). چند ثانیه صبر کن تا اولین جمله بیاید.")
+            return
+        }
         lang = if (l == "auto" || MODEL_URL.containsKey(l)) l else "auto"
         Thread {
             try {
@@ -201,7 +214,18 @@ object SubEngine {
             var bestLang = ""
             var best: List<Phrase> = emptyList()
             var bestScore = 0.0
-            for (l in langs()) {
+            if (cloud && License.tokenValue().isNotEmpty()) {
+                try {
+                    val r = cloudStt(pcm)
+                    nCloud++
+                    if (r.second.isEmpty()) { diag(); return }
+                    best = r.second; bestLang = r.first
+                } catch (e: Exception) {
+                    nCloudErr++
+                    if (!cloudWarned) { cloudWarned = true; status("ابر در دسترس نیست (" + (e.message ?: "") + ")؛ ".take(120) + "اگر مدل آفلاین دانلود شده باشد از آن استفاده می‌شود.") }
+                }
+            }
+            if (best.isEmpty()) for (l in langs()) {
                 val m = model(l) ?: continue
                 val ph = recognize(m, pcm)
                 val score = ph.sumOf { it.conf * it.text.split(' ').size }
@@ -211,13 +235,40 @@ object SubEngine {
             nPhr += best.size
             val items = JSONArray()
             for (p in mergePhrases(best)) {
-                val fa = try { translate(p.text, bestLang) } catch (e: Exception) { nTrErr++; p.text }
+                val fa = try { if (bestLang == target) p.text else translate(p.text, bestLang) } catch (e: Exception) { nTrErr++; p.text }
                 items.put(JSONObject().put("t", p.t).put("text", fa))
             }
             diag()
             send(JSONObject().put("type", "seg").put("u", key).put("lang", bestLang).put("items", items))
         } finally {
             f.delete()
+        }
+    }
+
+    /** صدا را به Whisper روی Workers AI می‌فرستد؛ زبان گفتار را خودش تشخیص می‌دهد. */
+    private fun cloudStt(pcm: ShortArray): Pair<String, List<Phrase>> {
+        val n = pcm.size
+        val wav = java.nio.ByteBuffer.allocate(44 + n * 2).order(ByteOrder.LITTLE_ENDIAN)
+        wav.put("RIFF".toByteArray()).putInt(36 + n * 2).put("WAVE".toByteArray()).put("fmt ".toByteArray())
+            .putInt(16).putShort(1).putShort(1).putInt(16000).putInt(32000).putShort(2).putShort(16)
+            .put("data".toByteArray()).putInt(n * 2)
+        for (v in pcm) wav.putShort(v)
+        val b64 = android.util.Base64.encodeToString(wav.array(), android.util.Base64.NO_WRAP)
+        val body = JSONObject().put("token", License.tokenValue()).put("audio", b64)
+        if (lang != "auto") body.put("lang", when (lang) { "cn" -> "zh"; "vn" -> "vi"; else -> lang })
+        val req = Request.Builder().url("$CLOUD_URL/ai/stt")
+            .post(okhttp3.RequestBody.create("application/json".toMediaType(), body.toString())).build()
+        http.newCall(req).execute().use { r ->
+            val txt = r.body?.string() ?: ""
+            val j = JSONObject(txt)
+            if (!j.optBoolean("ok")) throw RuntimeException(j.optString("reason", "HTTP " + r.code).take(80))
+            val arr = j.optJSONArray("segs") ?: JSONArray()
+            val out = ArrayList<Phrase>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                out.add(Phrase(o.optDouble("t", 0.0), o.optString("text"), 0.9, o.optDouble("e", 0.0)))
+            }
+            return Pair(j.optString("lang", "auto").ifEmpty { "auto" }, out)
         }
     }
 

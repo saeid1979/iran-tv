@@ -23,6 +23,7 @@ object License {
 
     fun required() = LicenseConfig.PUBKEY.isNotEmpty()
     fun deviceId() = device
+    fun tokenValue() = token
     fun deviceName(): String = (Build.MANUFACTURER + " " + Build.MODEL).take(40)
 
     private fun recheck() {

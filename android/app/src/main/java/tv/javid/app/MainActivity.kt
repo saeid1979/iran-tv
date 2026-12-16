@@ -419,6 +419,9 @@ class SubBridge {
     fun start(lang: String) { SubEngine.start(lang) }
 
     @JavascriptInterface
+    fun setCloud(on: Boolean) { SubEngine.cloud = on }
+
+    @JavascriptInterface
     fun stop() { SubEngine.stop() }
 
     @JavascriptInterface
@@ -526,7 +529,7 @@ class SubBridge {
     }
 
     @JavascriptInterface
-    fun setTarget(t: String) { if (t in listOf("fa", "en", "es")) SubEngine.target = t }
+    fun setTarget(t: String) { if (t in listOf("fa", "en", "es", "tr", "az")) SubEngine.target = t }
 
     @JavascriptInterface
     fun getBrightness(): Float {

@@ -285,6 +285,24 @@ async function aiSummary(env, body) {
   return json({ ok: true, summary: String((out && (out.response || out.result)) || '').trim(), left: 29 - used });
 }
 
+// تشخیص گفتار ابری (Whisper روی Workers AI) برای زیرنویس دقیق و سریع
+async function aiStt(env, body) {
+  const a = await authToken(env, body.token);
+  if (a.err) return a.err;
+  if (!env.AI) return json({ ok: false, reason: 'هوش مصنوعی روی سرور فعال نیست (Binding با نام AI)' }, 503);
+  const audio = String(body.audio || '');
+  if (audio.length < 2000 || audio.length > 1500000) return json({ ok: false, reason: 'حجم صدا نامعتبر' }, 400);
+  const input = { audio, task: 'transcribe', vad_filter: true };
+  if (/^[a-z]{2,3}$/.test(body.lang || '')) input.language = body.lang;
+  let out;
+  try { out = await env.AI.run('@cf/openai/whisper-large-v3-turbo', input); }
+  catch (e) { return json({ ok: false, reason: 'سهمیه یا خطای هوش مصنوعی: ' + String(e && e.message || e).slice(0, 120) }, 502); }
+  const segs = ((out && out.segments) || []).filter(s => s && s.text && !(s.no_speech_prob > 0.6))
+    .map(s => ({ t: +s.start || 0, e: +s.end || 0, text: String(s.text).trim() })).filter(s => s.text.length > 1);
+  const lang = (out && out.transcription_info && out.transcription_info.language) || '';
+  return json({ ok: true, lang, segs, text: String((out && out.text) || '').trim() });
+}
+
 // ---------- ابزارهای مشترک برای درخواست‌های دارای توکن ----------
 async function authToken(env, token) {
   const keys = await getKeys(env);
@@ -385,6 +403,7 @@ export default {
       if (path.startsWith('/admin/')) return await admin(env, request, path);
       if (path === '/activate' && request.method === 'POST') return await activate(env, await request.json().catch(() => ({})));
       if (path === '/check' && request.method === 'POST') return await check(env, await request.json().catch(() => ({})));
+      if (path === '/ai/stt' && request.method === 'POST') return await aiStt(env, await request.json().catch(() => ({})));
       if (path === '/sync' && request.method === 'POST') return await sync(env, await request.json().catch(() => ({})));
       if (path === '/report' && request.method === 'POST') return await report(env, await request.json().catch(() => ({})));
       if (path === '/msg') return json({ ok: true, msg: JSON.parse((await env.LIC.get('msg')) || 'null') });
