@@ -442,6 +442,41 @@ class SubBridge {
     @JavascriptInterface
     fun clearToken() { License.clear() }
 
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsOk = false
+    private var pendText = ""
+    private var pendTag = ""
+
+    private fun ttsSpeak(a: MainActivity, text: String, tag: String) {
+        val t = tts ?: return
+        val loc = java.util.Locale.forLanguageTag(tag.ifEmpty { "en-US" })
+        val r = t.setLanguage(loc)
+        if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
+            a.web.post { a.web.evaluateJavascript("window.__ttsErr&&window.__ttsErr(" + JSONObject.quote(tag) + ")", null) }
+            return
+        }
+        t.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "jv")
+    }
+
+    /** تلفظ با موتور TTS اندروید (speechSynthesis در WebView کار نمی‌کند). */
+    @JavascriptInterface
+    fun speak(text: String, tag: String): String {
+        val a = MainActivity.instance ?: return "no"
+        a.runOnUiThread {
+            try {
+                if (tts == null) {
+                    pendText = text; pendTag = tag
+                    tts = android.speech.tts.TextToSpeech(a.applicationContext) { st ->
+                        ttsOk = st == android.speech.tts.TextToSpeech.SUCCESS
+                        if (ttsOk) a.runOnUiThread { ttsSpeak(a, pendText, pendTag) }
+                        else { tts = null; a.web.post { a.web.evaluateJavascript("window.__ttsErr&&window.__ttsErr('init')", null) } }
+                    }
+                } else if (ttsOk) ttsSpeak(a, text, tag)
+            } catch (e: Exception) { a.web.post { a.web.evaluateJavascript("window.__ttsErr&&window.__ttsErr('init')", null) } }
+        }
+        return "ok"
+    }
+
     @JavascriptInterface
     fun appVersion(): String {
         val a = MainActivity.instance ?: return ""

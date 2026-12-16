@@ -1282,7 +1282,10 @@ const dayKey=()=>new Date().toISOString().slice(0,10);
 function lstat(){const s=ls('lstat',{day:'',done:0,streak:0,last:''});if(s.day!==dayKey()){s.day=dayKey();s.done=0}return s}
 function lstatAdd(n){const s=lstat();s.done+=n;if(s.last!==dayKey()){const y=new Date(Date.now()-864e5).toISOString().slice(0,10);s.streak=(s.last===y?s.streak:0)+1;s.last=dayKey()}localStorage.setItem('lstat',JSON.stringify(s));revCount()}
 function revCount(){const n=ls('vocab',[]).filter(x=>(x[4]||0)<=Date.now()).length;const e=$('revBtn');if(e)e.textContent='⭐ مرور'+(n?' ('+n+')':'')}
-function say(w,lang){try{const u=new SpeechSynthesisUtterance(w);u.lang=LLT[lang||learnLang]||'';speechSynthesis.speak(u)}catch{}}
+function say(w,lang){const tag=LLT[lang||learnLang]||(LLT[UIL]||'en-US');
+  if(APP&&typeof JavidAndroid!=='undefined'&&JavidAndroid.speak){try{JavidAndroid.speak(w,tag);return}catch{}}
+  try{const u=new SpeechSynthesisUtterance(w);u.lang=tag;speechSynthesis.speak(u)}catch{toast('تلفظ در این دستگاه پشتیبانی نمی‌شود')}}
+window.__ttsErr=t=>toast(t==='init'?'موتور صدای گوشی در دسترس نیست (تنظیمات ← سیستم ← زبان ← خروجی متن به گفتار)':'صدای این زبان روی گوشی نصب نیست ('+t+'). از تنظیمات ← خروجی متن به گفتار نصبش کن',6000);
 function openCards(mode){
   let box=document.getElementById('fc');if(!box){box=document.createElement('div');box.id='fc';
     box.style.cssText='position:fixed;inset:0;z-index:90;background:#0b1020f2;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;direction:rtl;overflow-y:auto';document.body.appendChild(box)}
@@ -1297,18 +1300,29 @@ function openCards(mode){
     const learned=L.filter(x=>(x[3]||0)>=3).length,hard=L.filter(x=>(x[6]||0)>=2).length;
     return div('📚 '+L.length+' واژه  ·  ✅ یادگرفته: '+learned+'  ·  🔥 سخت: '+hard+'  ·  امروز: '+s.done+'/10  ·  🗓 '+s.streak+' روز پیاپی','opacity:.8;font-size:13px')};
   const closeB=()=>btn('بستن',()=>{box.style.display='none';revCount()});
+  let deck=null,ci=0,free=false,finished=false;
+  const mkDeck=()=>{const all=ls('vocab',[]);let q=hardOnly?all.filter(x=>(x[6]||0)>=2):all.filter(x=>(x[4]||0)<=Date.now());
+    free=false;if(!q.length&&!hardOnly&&all.length){q=all;free=true}
+    deck=q.map(x=>x[0]);ci=0};
   const draw=()=>{
     box.textContent='';
     if(quiz)return drawQuiz();
+    if(!deck)mkDeck();
     const all=ls('vocab',[]);
-    let q=all.filter(x=>(x[4]||0)<=Date.now());if(hardOnly)q=all.filter(x=>(x[6]||0)>=2);
-    const tools=row(btn(hardOnly?'📋 همه':'🔥 فقط سخت‌ها',()=>{hardOnly=!hardOnly;draw()}),btn('🧪 تمرین',()=>{startQuiz()}));
-    if(!q.length){box.append(head(),div(all.length?(hardOnly?'واژهٔ سختی نداری 👌':'🎉 امروز مرورت تمام شد. فردا دوباره بیا.'):'هنوز واژه‌ای ذخیره نکرده‌ای. هنگام تماشا روی کلمه‌ی زیرنویس بزن و «⭐ ذخیره» را بزن.','opacity:.85'),tools,closeB());return}
-    const c=q[0];
+    if(finished){box.append(head(),div('🎉 مرور امروز تمام شد','font-size:24px'),row(btn('📖 مرور آزاد همه‌ی واژه‌ها',()=>{finished=false;deck=all.map(x=>x[0]);free=true;ci=0;draw()}),btn('🧪 تمرین',()=>startQuiz())),closeB());return}
+    const tools=row(btn(hardOnly?'📋 همه':'🔥 فقط سخت‌ها',()=>{hardOnly=!hardOnly;deck=null;finished=false;draw()}),btn('🧪 تمرین',()=>{startQuiz()}));
+    if(!deck.length){box.append(head(),div(all.length?(hardOnly?'واژهٔ سختی نداری 👌':'🎉 مرورت تمام شد.'):'هنوز واژه‌ای ذخیره نکرده‌ای. هنگام تماشا روی کلمه‌ی زیرنویس بزن و «⭐ ذخیره» را بزن.','opacity:.85'),tools,closeB());return}
+    if(ci>=deck.length)ci=deck.length-1;if(ci<0)ci=0;
+    const c=all.find(x=>x[0]===deck[ci]);if(!c){deck.splice(ci,1);return draw()}
     const w=div(c[0],'font-size:34px;font-weight:700;direction:ltr'),ctx=div(c[2]||'','opacity:.7;font-size:15px;direction:ltr;max-width:90%');
     const ans=div('','font-size:26px;color:#7dd3fc;min-height:36px'),act=document.createElement('div');
-    act.appendChild(btn('نمایش معنی',()=>{ans.textContent=c[1]||'؟';act.textContent='';act.appendChild(row(btn('🔁 دوباره',()=>{grade(c[0],false);draw()},'#7f1d1d'),btn('✅ بلد بودم',()=>{grade(c[0],true);draw()},'#14532d')))},'#1e3a8a'));
-    box.append(head(),div('برای مرور: '+q.length,'opacity:.7;font-size:14px'),w,ctx,ans,row(btn('🔊 تلفظ',()=>say(c[0],c[5]))),act,tools,closeB())};
+    const go=d=>{ci=Math.max(0,Math.min(deck.length-1,ci+d));draw()};
+    const next=()=>{if(ci<deck.length-1)go(1);else if(free)go(0);else{finished=true;deck=null;draw()}};
+    const reveal=()=>{ans.textContent=c[1]||'؟';act.textContent='';act.appendChild(row(btn('🔁 دوباره',()=>{grade(c[0],false);next()},'#7f1d1d'),btn('✅ بلد بودم',()=>{grade(c[0],true);next()},'#14532d')))};
+    act.appendChild(btn('نمایش معنی',reveal,'#1e3a8a'));
+    const nav=row(btn('◀ قبلی',()=>go(-1)),div((ci+1)+' / '+deck.length+(free?'  (مرور آزاد)':''),'align-self:center;opacity:.8;min-width:90px'),btn('بعدی ▶',()=>go(1)));
+    box.append(head(),nav,w,ctx,ans,row(btn('🔊 تلفظ',()=>say(c[0],c[5]))),act,tools,closeB());
+    if(c[0]&&ls('autoSay',false))say(c[0],c[5])};
   function startQuiz(){
     const L=ls('vocab',[]).filter(x=>x[1]);
     if(L.length<4){toast('برای تمرین حداقل ۴ واژه ذخیره کن');return}
