@@ -111,7 +111,7 @@
   .sheet-body details.grp>button,.sheet-body details.grp>select{margin-top:6px}
   .sheet-body .hint{color:var(--mut);font-size:12.5px;line-height:1.8;padding:4px 4px 0}
 
-  #sub{position:absolute;left:0;right:0;bottom:48px;text-align:center;pointer-events:none;padding:0 10px;direction:rtl}
+  #sub{z-index:7;position:absolute;left:0;right:0;bottom:48px;text-align:center;pointer-events:none;padding:0 10px;direction:rtl}
   #sub>span{background:var(--subbg,rgba(0,0,0,.72));color:var(--subcol,#fff);font-size:calc(clamp(14px,3.6vw,24px)*var(--subk,1));text-shadow:0 1px 3px #000,0 0 6px #000;padding:4px 12px;border-radius:8px;line-height:1.9;display:inline-block;max-width:94%}
   body.pip{background:#000!important}
   body.pip *{visibility:hidden}
@@ -643,7 +643,7 @@ function syncDelay(on){
 // صف نمایش: هر زیرنویس به اندازه‌ی طولش می‌ماند تا خوانده شود، نه این‌که سریع رد شود
 let subQ2=[],subBusy=false,subClr=null;
 function renderSub(t,orig){const e=$('sub');e.innerHTML='<span></span>';
-  const both=ls('subShow','tr')==='both'&&orig&&orig!==t;
+  const both=(learnOn||ls('subShow','tr')==='both')&&orig&&orig!==t;
   if(both){
     const o=document.createElement('span');o.className='o';o.dir='auto';
     orig.split(/(\s+)/).forEach(w=>{if(/^\s*$/.test(w)){o.appendChild(document.createTextNode(w));return}
@@ -700,7 +700,7 @@ function hookSubs(h){
 }
 function playSeg(items,elapsed){
   items.forEach(it=>{const d=it.t*1000-elapsed;if(d<-6000)return;
-    appTimers.push(setTimeout(()=>showSub(it.text),Math.max(0,d)))})}
+    appTimers.push(setTimeout(()=>showSub(it.text,it.o),Math.max(0,d)))})}
 window.__subEvt=s=>{
   let d;try{d=JSON.parse(s)}catch{return}
   if(d.type==='status'){$('status').textContent=d.text;return}
@@ -1251,6 +1251,7 @@ $('kwBtn').onclick=()=>{const cur0=kwList().join('، ');const v=prompt('کلمه
 let learnOn=ls('learn',false);
 const learnUI=()=>$('learnBtn').textContent='🎓 زبان‌آموزی: '+(learnOn?'روشن':'خاموش');learnUI();
 $('learnBtn').onclick=()=>{learnOn=!learnOn;localStorage.setItem('learn',JSON.stringify(learnOn));localStorage.setItem('subShow',JSON.stringify(learnOn?'both':'tr'));try{subShowUI()}catch{}learnUI();if(learnOn)alert('حالا زیرنویس را روشن کن. متن اصلی بالا و ترجمه پایین نشان داده می‌شود؛ روی هر کلمه‌ی متن اصلی بزنی معنی‌اش می‌آید.')};
+document.addEventListener('fullscreenchange',()=>{(document.fullscreenElement?$('vwrap'):document.body).appendChild($('wtip'))});
 async function wordTip(w,ctx){
   const clean=w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,'');if(!clean)return;
   const tip=$('wtip');tip.style.display='block';tip.textContent=clean+' …';

@@ -236,7 +236,7 @@ object SubEngine {
             val items = JSONArray()
             for (p in mergePhrases(best)) {
                 val fa = try { if (bestLang == target) p.text else translate(p.text, bestLang) } catch (e: Exception) { nTrErr++; p.text }
-                items.put(JSONObject().put("t", p.t).put("text", fa))
+                items.put(JSONObject().put("t", p.t).put("text", fa).put("o", p.text))
             }
             diag()
             send(JSONObject().put("type", "seg").put("u", key).put("lang", bestLang).put("items", items))
