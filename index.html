@@ -1286,14 +1286,16 @@ const ttsMem=new Map();let ttsAud=null;
 function sayNative(w,tag){
   if(APP&&typeof JavidAndroid!=='undefined'&&JavidAndroid.speak){try{JavidAndroid.speak(w,tag);return}catch{}}
   try{const u=new SpeechSynthesisUtterance(w);u.lang=tag;speechSynthesis.speak(u)}catch{toast('تلفظ در این دستگاه پشتیبانی نمی‌شود')}}
-async function say(w,lang){const code=lang||learnLang||UIL,tag=LLT[code]||'en-US';
+function guessLang(w){if(/[ñ¿¡áéíóúü]/i.test(w))return'es';if(/^[\x00-\x7F]+$/.test(w))return'en';if(/[ğışçö]/i.test(w))return'tr';if(/[\u0600-\u06FF]/.test(w))return'ar';return''}
+let ttsWarned=false;
+async function say(w,lang){let code=lang||learnLang||(LLT[subLangShown]?subLangShown:'')||guessLang(w)||UIL;if(code===UIL&&!LLT[code])code=guessLang(w)||'en';const tag=LLT[code]||'en-US';
   const tok=ls('licToken','');
   if((code==='en'||code==='es')&&tok&&LICENSE_API&&w.length<=80&&ls('humanVoice',true)){
     try{const k=code+'|'+w.toLowerCase();let u=ttsMem.get(k);
       if(!u){const r=await fetch(LICENSE_API+'/ai/tts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:tok,text:w,lang:code})});
-        if(!r.ok)throw 0;const b=await r.blob();if(b.size<500)throw 0;u=URL.createObjectURL(b);ttsMem.set(k,u);if(ttsMem.size>60){const f=ttsMem.keys().next().value;URL.revokeObjectURL(ttsMem.get(f));ttsMem.delete(f)}}
+        if(!r.ok){if(!ttsWarned){ttsWarned=true;toast('صدای ابری در دسترس نیست (کد '+r.status+')؛ صدای گوشی استفاده شد',5000)}throw 0}const b=await r.blob();if(b.size<500)throw 0;u=URL.createObjectURL(b);ttsMem.set(k,u);if(ttsMem.size>60){const f=ttsMem.keys().next().value;URL.revokeObjectURL(ttsMem.get(f));ttsMem.delete(f)}}
       if(ttsAud)try{ttsAud.pause()}catch{}
-      ttsAud=new Audio(u);await ttsAud.play();return}catch{}}
+      ttsAud=new Audio(u);await ttsAud.play();return}catch(e){if(!ttsWarned&&e!==0){ttsWarned=true;toast('صدای ابری خطا داد؛ صدای گوشی استفاده شد',4000)}}}
   sayNative(w,tag)}
 window.__ttsErr=t=>toast(t==='init'?'موتور صدای گوشی در دسترس نیست (تنظیمات ← سیستم ← زبان ← خروجی متن به گفتار)':'صدای این زبان روی گوشی نصب نیست ('+t+'). از تنظیمات ← خروجی متن به گفتار نصبش کن',6000);
 function openCards(mode){
