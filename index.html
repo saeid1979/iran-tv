@@ -278,7 +278,7 @@
 <footer><b>JavidTv</b> · جاوید تیوی<br>این برنامه فقط به استریم‌های عمومی که خود شبکه‌ها منتشر کردن لینک می‌ده و چیزی روی سرور خودش بازپخش نمی‌کنه.</footer>
 
 <div id="licGate"><div class="box">
-  <img src="icon-192.png" alt=""><h2>JavidTv · جاوید تیوی</h2>
+  <img src="icon-192.png" alt=""><h2 id="licTitle" data-notr>JavidTv</h2>
   <p>برای استفاده از برنامه، کلید فعال‌سازی خودت را وارد کن.</p>
   <input id="licKey" placeholder="JVTV-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters">
   <button id="licBtn">فعال‌سازی</button>
@@ -774,7 +774,7 @@ if(window.JavidAndroid&&window.JavidAndroid.setTarget){try{JavidAndroid.setTarge
 const LICENSE_API='https://javidtv-license.s-javid79.workers.dev';   // آدرس سرور مجوز، مثلاً https://javidtv-license.xxx.workers.dev
 const SUPPORT_TEXT='برای خرید اشتراک با پشتیبانی تماس بگیر.';
 const licOn=()=>APP&&window.JavidAndroid&&JavidAndroid.licenseRequired();
-function licShow(msg){$('licGate').style.display='flex';$('licMsg').textContent=msg||'';$('licHelp').textContent=SUPPORT_TEXT}
+function licShow(msg){$('licTitle').textContent=UIL==='fa'?'JavidTv · جاوید تیوی':'JavidTv';$('licGate').style.display='flex';$('licMsg').textContent=msg||'';$('licHelp').textContent=SUPPORT_TEXT}
 function licHide(){$('licGate').style.display='none'}
 async function licPost(path,body){
   const r=await fetch(LICENSE_API+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
