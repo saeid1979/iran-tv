@@ -1282,9 +1282,19 @@ const dayKey=()=>new Date().toISOString().slice(0,10);
 function lstat(){const s=ls('lstat',{day:'',done:0,streak:0,last:''});if(s.day!==dayKey()){s.day=dayKey();s.done=0}return s}
 function lstatAdd(n){const s=lstat();s.done+=n;if(s.last!==dayKey()){const y=new Date(Date.now()-864e5).toISOString().slice(0,10);s.streak=(s.last===y?s.streak:0)+1;s.last=dayKey()}localStorage.setItem('lstat',JSON.stringify(s));revCount()}
 function revCount(){const n=ls('vocab',[]).filter(x=>(x[4]||0)<=Date.now()).length;const e=$('revBtn');if(e)e.textContent='⭐ مرور'+(n?' ('+n+')':'')}
-function say(w,lang){const tag=LLT[lang||learnLang]||(LLT[UIL]||'en-US');
+const ttsMem=new Map();let ttsAud=null;
+function sayNative(w,tag){
   if(APP&&typeof JavidAndroid!=='undefined'&&JavidAndroid.speak){try{JavidAndroid.speak(w,tag);return}catch{}}
   try{const u=new SpeechSynthesisUtterance(w);u.lang=tag;speechSynthesis.speak(u)}catch{toast('تلفظ در این دستگاه پشتیبانی نمی‌شود')}}
+async function say(w,lang){const code=lang||learnLang||UIL,tag=LLT[code]||'en-US';
+  const tok=ls('licToken','');
+  if((code==='en'||code==='es')&&tok&&LICENSE_API&&w.length<=80&&ls('humanVoice',true)){
+    try{const k=code+'|'+w.toLowerCase();let u=ttsMem.get(k);
+      if(!u){const r=await fetch(LICENSE_API+'/ai/tts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:tok,text:w,lang:code})});
+        if(!r.ok)throw 0;const b=await r.blob();if(b.size<500)throw 0;u=URL.createObjectURL(b);ttsMem.set(k,u);if(ttsMem.size>60){const f=ttsMem.keys().next().value;URL.revokeObjectURL(ttsMem.get(f));ttsMem.delete(f)}}
+      if(ttsAud)try{ttsAud.pause()}catch{}
+      ttsAud=new Audio(u);await ttsAud.play();return}catch{}}
+  sayNative(w,tag)}
 window.__ttsErr=t=>toast(t==='init'?'موتور صدای گوشی در دسترس نیست (تنظیمات ← سیستم ← زبان ← خروجی متن به گفتار)':'صدای این زبان روی گوشی نصب نیست ('+t+'). از تنظیمات ← خروجی متن به گفتار نصبش کن',6000);
 function openCards(mode){
   let box=document.getElementById('fc');if(!box){box=document.createElement('div');box.id='fc';

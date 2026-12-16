@@ -303,6 +303,26 @@ async function aiStt(env, body) {
   return json({ ok: true, lang, segs, text: String((out && out.text) || '').trim() });
 }
 
+async function aiTts(env, body, ctx) {
+  const a = await authToken(env, body.token);
+  if (a.err) return a.err;
+  const lang = body.lang === 'es' ? 'es' : body.lang === 'en' ? 'en' : '';
+  const text = String(body.text || '').trim();
+  if (!lang || text.length < 1 || text.length > 80) return json({ ok: false, reason: 'ورودی نامعتبر' }, 400);
+  const ck = new Request('https://tts.javidtv.cache/' + lang + '/' + encodeURIComponent(text.toLowerCase()));
+  const hit = await caches.default.match(ck);
+  if (hit) return new Response(hit.body, { status: 200, headers: { 'content-type': 'audio/mpeg', 'access-control-allow-origin': '*', 'x-cache': 'hit' } });
+  if (!env.AI) return json({ ok: false, reason: 'AI فعال نیست' }, 503);
+  let out;
+  try { out = await env.AI.run(lang === 'es' ? '@cf/deepgram/aura-2-es' : '@cf/deepgram/aura-2-en', { text, encoding: 'mp3' }); }
+  catch (e) { return json({ ok: false, reason: 'سهمیه یا خطا: ' + String(e && e.message || e).slice(0, 100) }, 502); }
+  const buf = await new Response(out).arrayBuffer();
+  if (!buf.byteLength) return json({ ok: false, reason: 'خروجی خالی' }, 502);
+  const res = new Response(buf, { status: 200, headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=2592000', 'access-control-allow-origin': '*' } });
+  if (ctx && ctx.waitUntil) ctx.waitUntil(caches.default.put(ck, res.clone()));
+  return res;
+}
+
 // ---------- ابزارهای مشترک برای درخواست‌های دارای توکن ----------
 async function authToken(env, token) {
   const keys = await getKeys(env);
@@ -393,7 +413,7 @@ async function pairStatus(env, url) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -403,6 +423,7 @@ export default {
       if (path.startsWith('/admin/')) return await admin(env, request, path);
       if (path === '/activate' && request.method === 'POST') return await activate(env, await request.json().catch(() => ({})));
       if (path === '/check' && request.method === 'POST') return await check(env, await request.json().catch(() => ({})));
+      if (path === '/ai/tts' && request.method === 'POST') return await aiTts(env, await request.json().catch(() => ({})), ctx);
       if (path === '/ai/stt' && request.method === 'POST') return await aiStt(env, await request.json().catch(() => ({})));
       if (path === '/sync' && request.method === 'POST') return await sync(env, await request.json().catch(() => ({})));
       if (path === '/report' && request.method === 'POST') return await report(env, await request.json().catch(() => ({})));

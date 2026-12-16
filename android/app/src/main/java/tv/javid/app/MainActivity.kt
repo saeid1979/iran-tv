@@ -455,6 +455,12 @@ class SubBridge {
             a.web.post { a.web.evaluateJavascript("window.__ttsErr&&window.__ttsErr(" + JSONObject.quote(tag) + ")", null) }
             return
         }
+        try {
+            val vs = t.voices?.filter { it.locale.language == loc.language && !it.features.contains("notInstalled") } ?: emptyList()
+            val best = vs.maxWithOrNull(compareBy({ if (it.locale.country == loc.country) 1 else 0 }, { it.quality }, { if (it.isNetworkConnectionRequired) 1 else 0 }))
+            if (best != null) t.setVoice(best)
+        } catch (e: Exception) { }
+        t.setSpeechRate(0.9f)
         t.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "jv")
     }
 
