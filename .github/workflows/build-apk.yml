@@ -38,11 +38,15 @@ jobs:
         with:
           name: JavidTv-apk
           path: JavidTv.apk
+      - name: Release notes with version
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          printf 'version=%s\nآخرین نسخه‌ی اپ اندروید JavidTv. فایل JavidTv.apk را دانلود و نصب کن.\n' "$VER" > release-body.txt
       - name: Publish to Releases (latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
           name: JavidTv APK (latest)
-          body: "آخرین نسخه‌ی اپ اندروید JavidTv. فایل JavidTv.apk را دانلود و نصب کن."
+          body_path: release-body.txt
           files: JavidTv.apk
           make_latest: true

@@ -40,7 +40,7 @@ import org.json.JSONObject
 import java.io.File
 
 class MainActivity : Activity() {
-    private lateinit var web: WebView
+    lateinit var web: WebView
     private var recognizer: SpeechRecognizer? = null
     private var pendingLang = "fa-IR"
     private var lan: LanProxy? = null
@@ -61,10 +61,18 @@ class MainActivity : Activity() {
     private var customCb: WebChromeClient.CustomViewCallback? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var isPlaying = false
+    var remote: RemoteServer? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val ch = intent.getStringExtra("alarmCh") ?: return
+        if (ch.isNotEmpty()) web.post { web.evaluateJavascript("window.__launch&&window.__launch(" + JSONObject.quote(ch) + ")", null) }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashStore.install(applicationContext)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         web = WebView(this)
         setContentView(web)
@@ -426,6 +434,40 @@ class SubBridge {
 
     @JavascriptInterface
     fun isTv(): Boolean = MainActivity.instance?.isTv() ?: false
+
+    @JavascriptInterface
+    fun installApk(url: String) {
+        val a = MainActivity.instance ?: return
+        Updater.start(a, url,
+            { p -> a.web.post { a.web.evaluateJavascript("window.__updProg&&window.__updProg(" + p + ")", null) } },
+            { m -> a.web.post { a.web.evaluateJavascript("window.__updDone&&window.__updDone(" + JSONObject.quote(m) + ")", null) } })
+    }
+
+    @JavascriptInterface
+    fun setAlarm(atMs: Double, name: String, ch: String) {
+        val a = MainActivity.instance ?: return
+        AlarmReceiver.set(a, atMs.toLong(), name, ch)
+    }
+
+    @JavascriptInterface
+    fun cancelAlarm() { val a = MainActivity.instance ?: return; AlarmReceiver.cancel(a) }
+
+    @JavascriptInterface
+    fun takeCrash(): String { val a = MainActivity.instance ?: return ""; return CrashStore.take(a) }
+
+    /** روشن/خاموش کردن کنترل از گوشی؛ برمی‌گرداند «آدرس|کد» یا خالی. */
+    @JavascriptInterface
+    fun remoteToggle(): String {
+        val a = MainActivity.instance ?: return ""
+        if (a.remote != null) { a.remote?.stop(); a.remote = null; return "" }
+        return try {
+            val r = RemoteServer(a) { cmd -> a.web.post {
+                if (cmd.startsWith("k:")) a.web.evaluateJavascript("window.__key&&window.__key('" + cmd.substring(2) + "')", null)
+                else a.web.evaluateJavascript("runCommand(" + JSONObject.quote(cmd.substring(2)) + ")", null) } }
+            r.start(); a.remote = r
+            "http://" + RemoteServer.ip() + ":8765|" + r.code
+        } catch (e: Exception) { "" }
+    }
 
     @JavascriptInterface
     fun setTarget(t: String) { if (t in listOf("fa", "en", "es")) SubEngine.target = t }
