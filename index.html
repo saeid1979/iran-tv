@@ -88,7 +88,7 @@
     background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;box-shadow:0 8px 22px #4f8cff55}
   #sheet{position:fixed;inset:0;z-index:50;background:#0009;display:none;align-items:flex-end}
   #sheet.open{display:flex}
-  .sheet-body{width:100%;max-width:560px;margin:auto;background:var(--bg2);border:1px solid var(--line);border-bottom:none;border-radius:22px 22px 0 0;padding:10px 16px calc(18px + var(--sab));display:grid;gap:8px;animation:up .2s ease-out}
+  .sheet-body{width:100%;max-width:560px;margin:auto;background:var(--bg2);border:1px solid var(--line);border-bottom:none;border-radius:22px 22px 0 0;padding:10px 16px calc(18px + var(--sab));display:grid;gap:8px;animation:up .2s ease-out;max-height:90vh;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;align-content:start}
   @keyframes up{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
   .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 8px}
   .sheet-body h3{margin:0 0 4px;font-size:15px;color:var(--mut);font-weight:600}
