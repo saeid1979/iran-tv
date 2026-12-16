@@ -12,7 +12,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "1.24.1"
+        versionName = "1.24.2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

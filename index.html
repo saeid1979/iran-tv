@@ -121,6 +121,9 @@
   body.pip #sub,body.pip .sub{font-size:12px}
   #gest{display:none;position:absolute;left:0;right:0;top:0;bottom:64px;z-index:5;touch-action:none}
   @media(pointer:coarse){#vwrap:fullscreen #gest{display:block}}
+  #ovl{position:absolute;top:calc(8px + var(--sat,0px));left:50%;transform:translateX(-50%);z-index:8;display:none;gap:10px;direction:ltr}
+  #ovl.on{display:flex}
+  #ovl button{min-width:48px;min-height:48px;border-radius:999px;border:1px solid #ffffff66;background:#000a;color:#fff;font-size:20px;padding:0 12px}
   #gtip{display:none;position:absolute;top:18%;left:50%;transform:translateX(-50%);background:#000b;color:#fff;padding:8px 16px;border-radius:12px;font-size:15px;z-index:6;pointer-events:none}
   html[dir=ltr] #myAdd{left:auto;right:calc(16px + var(--sar))}
   html[dir=ltr] select{background-position:right 12px center;padding-inline-end:38px}
@@ -225,7 +228,7 @@
   body.tv button,body.tv select,body.tv input{min-height:54px}
   body.tv .ch{min-height:64px}
   body.tv #myAdd{left:auto;right:24px;bottom:24px}
-  body.tv #vlcBtn,body.tv #copyBtn,body.tv #dlBtn,body.tv #gest,body.tv #gtip{display:none!important}
+  body.tv #vlcBtn,body.tv #copyBtn,body.tv #dlBtn,body.tv #gest,body.tv #gtip,body.tv #ovl{display:none!important}
   body.tv #sub{font-size:1.4em}
   body.tv *:focus{outline:4px solid #fbbf24!important;outline-offset:2px;border-radius:10px}
   body.tv .ch:focus{background:var(--card2)}
@@ -242,7 +245,7 @@
 
 <main>
   <section class="player">
-    <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div><div id="gest"></div><div id="gtip"></div></div>
+    <div id="vwrap"><video id="v" controls autoplay playsinline></video><div id="sub"></div><div id="gest"></div><div id="gtip"></div><div id="ovl"><button id="oPrev" title="کانال قبلی">⏮</button><button id="oMute" title="صدا">🔊</button><button id="oSub" title="زیرنویس">🅰</button><button id="oFs" title="تمام‌صفحه">⛶</button><button id="oNext" title="کانال بعدی">⏭</button></div></div>
     <div class="info"><b id="title">یه کانال انتخاب کن</b><span id="status"></span><span id="subDiag"></span></div>
     <div id="tick"><div id="tickIn"></div></div>
     <div id="tools">
@@ -962,6 +965,15 @@ let tipT=0;function tip(t){const e=$('gtip');e.textContent=t;e.style.display='bl
   });
 })();
 
+// ---- دکمه‌های روی صفحه: با لمس تصویر (کوچک یا تمام‌صفحه) نشان داده می‌شود ----
+let ovlT=0;
+function showOvl(){const o=$('ovl');o.classList.add('on');$('oMute').textContent=video.muted||video.volume===0?'🔇':'🔊';clearTimeout(ovlT);ovlT=setTimeout(()=>o.classList.remove('on'),4000)}
+$('oPrev').onclick=()=>{step(-1);showOvl()};$('oNext').onclick=()=>{step(1);showOvl()};
+$('oMute').onclick=()=>{video.muted=!video.muted;showOvl()};
+$('oSub').onclick=()=>{$('subBtn').click();showOvl()};
+$('oFs').onclick=()=>{$('fsBtn').click();showOvl()};
+$('vwrap').addEventListener('click',e=>{if(e.target.closest('#ovl'))return;if(!document.fullscreenElement&&e.target!==video&&e.target.id!=='vwrap'&&e.target.id!=='sub')return;showOvl()});
+$('gest').addEventListener('touchend',()=>setTimeout(showOvl,0));
 // ---- مدیریت کانال‌ها: اخیراً دیده‌شده، دسته، پشتیبان، بدون مرده، جست‌وجوی سریع ----
 video.addEventListener('playing',()=>{
   if(!cur)return;
