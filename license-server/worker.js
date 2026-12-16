@@ -196,6 +196,33 @@ async function admin(env, request, path) {
     }
     return json({ ok: true, text: (await env.LIC.get('channels')) || '' });
   }
+  if (path === '/admin/msg') {
+    if (request.method === 'POST') {
+      const text = String(body.text || '').trim().slice(0, 400);
+      if (!text) { await env.LIC.delete('msg'); return json({ ok: true, msg: null }); }
+      const url = String(body.url || '').trim();
+      if (url && !/^https?:\/\//.test(url)) return json({ ok: false, reason: 'آدرس باید با http یا https شروع شود' }, 400);
+      const hours = Math.max(1, Math.min(720, +body.hours || 48));
+      const msg = { id: String(Date.now()), text, url, until: Date.now() + hours * 3600000 };
+      await env.LIC.put('msg', JSON.stringify(msg), { expirationTtl: hours * 3600 });
+      return json({ ok: true, msg });
+    }
+    return json({ ok: true, msg: JSON.parse((await env.LIC.get('msg')) || 'null') });
+  }
+  if (path === '/admin/reports') {
+    const dead = [], crash = [];
+    for (const [prefix, arr] of [['dead:', dead], ['crash:', crash]]) {
+      let cursor;
+      do {
+        const r = await env.LIC.list({ prefix, cursor });
+        for (const k of r.keys) arr.push(await env.LIC.get(k.name, 'json'));
+        cursor = r.list_complete ? undefined : r.cursor;
+      } while (cursor && arr.length < 300);
+    }
+    dead.sort((a, b) => b.n - a.n);
+    crash.sort((a, b) => b.at - a.at);
+    return json({ ok: true, dead: dead.slice(0, 100), crash: crash.slice(0, 50) });
+  }
   return json({ ok: false, reason: 'نامعتبر' }, 404);
 }
 
@@ -208,6 +235,8 @@ const ADMIN_HTML = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-
 <div class="c"><b>ساخت کلید جدید</b><input id="days" type="number" value="30" placeholder="روز"><input id="dev" type="number" value="1" placeholder="تعداد دستگاه"><input id="note" placeholder="یادداشت (اسم مشتری)"><button onclick="mk()">ساخت کلید</button><div id="nk"></div></div>
 <div class="c"><b>کلیدها</b> <input id="sq" placeholder="جست‌وجو (کلید یا اسم مشتری)" oninput="ls()"><button onclick="ls()">بارگذاری لیست</button><div id="ls"></div></div>
 <div class="c"><b>اعلان نسخه‌ی جدید اپ</b><input id="av" placeholder="شماره‌ی نسخه، مثلاً 1.12"><input id="au" placeholder="آدرس دانلود APK (https://...)"><input id="an" placeholder="توضیح کوتاه (اختیاری)"><button onclick="svapp()">ذخیره و اعلام</button><button onclick="ldapp()">خواندن</button><div id="am"></div></div>
+<div class="c"><b>پیام فوری به همه‌ی مشتری‌ها</b><input id="mt" placeholder="متن پیام (خالی + ذخیره = حذف پیام)"><input id="mu" placeholder="لینک (اختیاری)"><input id="mh" type="number" value="48" placeholder="چند ساعت نمایش داده شود"><button onclick="svmsg()">ارسال</button> <span id="mm"></span></div>
+<div class="c"><b>گزارش‌ها از مشتری‌ها</b> <button onclick="ldrep()">بارگذاری</button><div id="rp"></div></div>
 <div class="c"><b>لیست کانال‌ها (M3U) برای کاربران دارای مجوز</b><textarea id="ch" rows="6" placeholder="#EXTM3U ..."></textarea><button onclick="ldch()">خواندن</button><button onclick="svch()">ذخیره</button><div id="chm"></div></div>
 <script>
 const $=i=>document.getElementById(i);
@@ -219,6 +248,10 @@ $('ls').innerHTML='<table><tr><th>کلید</th><th>یادداشت</th><th>انق
 async function act(a,k,v){await api('/admin/'+a,{key:k,revoked:v,days:30});ls()}
 async function ldapp(){const j=await api('/admin/app');const a=j.app||{};$('av').value=a.version||'';$('au').value=a.url||'';$('an').value=a.notes||'';$('am').textContent=a.version?'نسخه‌ی فعلی اعلام‌شده: '+a.version:'چیزی ثبت نشده'}
 async function svapp(){const j=await api('/admin/app',{version:$('av').value,url:$('au').value,notes:$('an').value});$('am').textContent=j.ok?'ذخیره شد':j.reason}
+async function svmsg(){const j=await api('/admin/msg',{text:$('mt').value,url:$('mu').value,hours:+$('mh').value});$('mm').textContent=j.ok?(j.msg?'ارسال شد':'پیام حذف شد'):j.reason}
+async function ldrep(){const j=await api('/admin/reports');if(!j.ok){$('rp').textContent=j.reason;return}
+const e=s=>String(s==null?'':s).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+$('rp').innerHTML='<b>کانال‌های خراب (بیشترین گزارش)</b><table><tr><th>اسم</th><th>چند دستگاه</th><th>دلیل</th><th>آدرس</th></tr>'+j.dead.map(d=>'<tr><td>'+e(d.name)+'</td><td>'+d.n+'</td><td>'+e(d.why)+'</td><td><code>'+e(d.url).slice(0,60)+'</code></td></tr>').join('')+'</table><b>کرش‌ها</b><table><tr><th>زمان</th><th>نسخه</th><th>مشتری</th><th>خطا</th></tr>'+j.crash.map(c=>'<tr><td>'+new Date(c.at).toLocaleString('fa-IR')+'</td><td>'+e(c.ver)+'</td><td>'+e(c.note)+'</td><td><code>'+e(c.stack).slice(0,160)+'</code></td></tr>').join('')+'</table>'}
 async function ldch(){const j=await api('/admin/channels');$('ch').value=j.text||''}
 async function svch(){const j=await api('/admin/channels',{text:$('ch').value});$('chm').textContent=j.ok?'ذخیره شد':j.reason}
 </script></html>`;
@@ -251,6 +284,95 @@ async function aiSummary(env, body) {
   return json({ ok: true, summary: String((out && (out.response || out.result)) || '').trim(), left: 29 - used });
 }
 
+// ---------- ابزارهای مشترک برای درخواست‌های دارای توکن ----------
+async function authToken(env, token) {
+  const keys = await getKeys(env);
+  if (!keys) return { err: json({ ok: false, reason: 'سرور هنوز راه‌اندازی نشده' }, 503) };
+  const t = await readToken(keys, token);
+  if (!t) return { err: json({ ok: false, reason: 'توکن نامعتبر' }, 403) };
+  const l = await getLic(env, t.key);
+  const bad = licStatus(l);
+  if (bad) return { err: json({ ok: false, reason: bad }, 403) };
+  if (!l.devices || !l.devices[t.device]) return { err: json({ ok: false, reason: 'این دستگاه از مجوز حذف شده است' }, 403) };
+  return { t, l };
+}
+const hash36 = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+
+// همگام‌سازی علاقه‌مندی‌ها و «کانال‌های من» بین دستگاه‌های یک مجوز
+async function sync(env, body) {
+  const a = await authToken(env, body.token);
+  if (a.err) return a.err;
+  const k = 'sync:' + a.t.key;
+  if (body.data === undefined) {
+    const cur = await env.LIC.get(k, 'json');
+    return json({ ok: true, data: cur ? cur.data : null, ts: cur ? cur.ts : 0 });
+  }
+  const str = JSON.stringify(body.data);
+  if (str.length > 200000) return json({ ok: false, reason: 'حجم داده زیاد است' }, 413);
+  const ts = Date.now();
+  await env.LIC.put(k, JSON.stringify({ data: body.data, ts }));
+  return json({ ok: true, ts });
+}
+
+// گزارش کانال خراب / کرش اپ (فقط با توکن معتبر)
+async function report(env, body) {
+  const a = await authToken(env, body.token);
+  if (a.err) return a.err;
+  const day = new Date().toISOString().slice(0, 10);
+  if (body.type === 'dead') {
+    const url = String(body.url || '').slice(0, 500);
+    if (!/^https?:\/\//.test(url)) return json({ ok: false, reason: 'آدرس نامعتبر' }, 400);
+    const k = 'dead:' + hash36(url);
+    const cur = (await env.LIC.get(k, 'json')) || { url, name: String(body.name || '').slice(0, 80), n: 0, devs: [] };
+    if (!cur.devs.includes(a.t.device)) {
+      cur.devs = [...cur.devs.slice(-19), a.t.device];
+      cur.n++;
+      cur.why = String(body.why || '').slice(0, 120);
+      cur.last = Date.now();
+      await env.LIC.put(k, JSON.stringify(cur), { expirationTtl: 14 * 86400 });
+    }
+    return json({ ok: true });
+  }
+  if (body.type === 'crash') {
+    await env.LIC.put('crash:' + a.t.device + ':' + day, JSON.stringify({ ver: String(body.ver || '').slice(0, 20), stack: String(body.stack || '').slice(0, 1800), note: (a.l.note || '').slice(0, 60), at: Date.now() }), { expirationTtl: 30 * 86400 });
+    return json({ ok: true });
+  }
+  return json({ ok: false, reason: 'نوع نامعتبر' }, 400);
+}
+
+// ---------- جفت‌کردن تلویزیون با گوشی (ورود بدون تایپ کلید روی تلویزیون) ----------
+const PAIR_HTML = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JavidTv — فعال‌سازی تلویزیون</title>
+<style>body{font-family:Tahoma,sans-serif;max-width:420px;margin:30px auto;padding:0 16px;background:#0b0d12;color:#eef}input,button{font:inherit;width:100%;padding:14px;margin:6px 0;border-radius:10px;border:1px solid #333;background:#171b24;color:#eef;direction:ltr;text-align:center}button{background:#4c3fd0;border:0;cursor:pointer}#m{margin-top:12px;line-height:1.8}</style>
+<h2>📺 فعال‌سازی JavidTv روی تلویزیون</h2><p>کدی که روی تلویزیون می‌بینی و کلید فعال‌سازی‌ات را اینجا بنویس.</p>
+<input id="c" inputmode="numeric" maxlength="6" placeholder="کد ۶ رقمی تلویزیون"><input id="k" placeholder="JVTV-XXXX-XXXX-XXXX" autocapitalize="characters"><button onclick="go()">فعال کن</button><div id="m"></div>
+<script>async function go(){const m=document.getElementById('m');m.textContent='…';try{const r=await fetch('/pair/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:document.getElementById('c').value.trim(),key:document.getElementById('k').value})});const j=await r.json();m.textContent=j.ok?'✅ انجام شد. تلویزیون چند ثانیه‌ی دیگر خودش باز می‌شود.':('❌ '+(j.reason||'خطا'))}catch(e){m.textContent='❌ اتصال برقرار نشد'}}</script></html>`;
+
+async function pairNew(env, body) {
+  if (!validDevice(body.device)) return json({ ok: false, reason: 'شناسه‌ی دستگاه نامعتبر' }, 400);
+  const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+  await env.LIC.put('pair:' + code, JSON.stringify({ device: body.device, name: String(body.name || 'TV').slice(0, 40), token: null }), { expirationTtl: 600 });
+  return json({ ok: true, code });
+}
+async function pairSubmit(env, body) {
+  const code = String(body.code || '').trim();
+  const rec = await env.LIC.get('pair:' + code, 'json');
+  if (!rec || rec.token) return json({ ok: false, reason: 'کد پیدا نشد یا منقضی شده است' }, 404);
+  const r = await activate(env, { key: body.key, device: rec.device, name: rec.name });
+  const j = await r.json();
+  if (!j.ok) return json(j, r.status);
+  rec.token = j.token;
+  await env.LIC.put('pair:' + code, JSON.stringify(rec), { expirationTtl: 300 });
+  return json({ ok: true });
+}
+async function pairStatus(env, url) {
+  const code = String(url.searchParams.get('code') || '').trim();
+  const rec = await env.LIC.get('pair:' + code, 'json');
+  if (!rec) return json({ ok: false, reason: 'کد منقضی شده است' }, 404);
+  if (!rec.token) return json({ ok: false, pending: true });
+  await env.LIC.delete('pair:' + code);
+  return json({ ok: true, token: rec.token });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -262,6 +384,13 @@ export default {
       if (path.startsWith('/admin/')) return await admin(env, request, path);
       if (path === '/activate' && request.method === 'POST') return await activate(env, await request.json().catch(() => ({})));
       if (path === '/check' && request.method === 'POST') return await check(env, await request.json().catch(() => ({})));
+      if (path === '/sync' && request.method === 'POST') return await sync(env, await request.json().catch(() => ({})));
+      if (path === '/report' && request.method === 'POST') return await report(env, await request.json().catch(() => ({})));
+      if (path === '/msg') return json({ ok: true, msg: JSON.parse((await env.LIC.get('msg')) || 'null') });
+      if (path === '/pair' && request.method === 'GET') return new Response(PAIR_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      if (path === '/pair/new' && request.method === 'POST') return await pairNew(env, await request.json().catch(() => ({})));
+      if (path === '/pair/submit' && request.method === 'POST') return await pairSubmit(env, await request.json().catch(() => ({})));
+      if (path === '/pair/status') return await pairStatus(env, url);
       if (path === '/ai/summary' && request.method === 'POST') return await aiSummary(env, await request.json().catch(() => ({})));
       if (path === '/channels') return await channels(env, url);
       if (path === '/app') return json({ ok: true, app: JSON.parse((await env.LIC.get('app')) || 'null') });
