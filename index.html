@@ -349,7 +349,7 @@
   <button id="alarmBtn">⏰ آلارم کانال</button>
   <button id="kwBtn">🔔 هشدار موضوع</button>
   <button id="learnBtn">🎓 زبان‌آموزی: خاموش</button>
-  <button id="vocBtn">⭐ واژه‌های من</button>
+  <button id="vocBtn">⭐ واژه‌های من و مرور روزانه</button>
   <button id="tickBtn">📰 نوار خبر</button>
   <button id="scoreBtn">⚽ نتیجه‌ی زنده</button>
   <select id="wxSel" data-notr title="آب‌وهوا"><option value="">🌤 آب‌وهوا: خاموش</option></select>
@@ -377,9 +377,29 @@
 const BASE='https://iptv-org.github.io/iptv/';
 const SOURCES={
   '🗣 شبکه‌های فارسی‌زبان (ایران + ماهواره)':'persian://',
+  '🎓 آموزش زبان (انگلیسی، اسپانیایی، ترکی، عربی و ...)':'builtin://learn',
   '🇯🇵 ژاپن (رسمی)':'builtin://jp',
   '🏴 باسک (ETB)':'builtin://eus',
 };
+const BUILTIN_LEARN=[
+  ['DW English','https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/master.m3u8','🇬🇧 English'],
+  ['Euronews English','https://cdn-euronews.akamaized.net/live/eds/euronews-en/25002/index.m3u8','🇬🇧 English'],
+  ['France 24 English','https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_2300.m3u8','🇬🇧 English'],
+  ['NHK World-Japan (English)','https://masterpl.hls.nhkworld.jp/hls/w/live/smarttv.m3u8','🇬🇧 English'],
+  ['DW Español','https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/master.m3u8','🇪🇸 Español'],
+  ['Euronews Español','https://cdn-euronews.akamaized.net/live/eds/euronews-es/25053/index.m3u8','🇪🇸 Español'],
+  ['TRT Haber','https://tv-trthaber.medya.trt.com.tr/master.m3u8','🇹🇷 Türkçe'],
+  ['TRT Belgesel (مستند)','https://tv-trtbelgesel.medya.trt.com.tr/master.m3u8','🇹🇷 Türkçe'],
+  ['TRT Çocuk (کودک)','https://tv-trtcocuk.medya.trt.com.tr/master.m3u8','🇹🇷 Türkçe'],
+  ['TRT EBA Ortaokul (آموزشی)','https://tv-e-okul01.medya.trt.com.tr/master.m3u8','🇹🇷 Türkçe'],
+  ['DW Arabic','https://dwamdstream103.akamaized.net/hls/live/2015526/dwstream103/master.m3u8','🇸🇦 العربية'],
+  ['France 24 Arabic','https://live.france24.com/hls/live/2037222/F24_AR_HI_HLS/master_2300.m3u8','🇸🇦 العربية'],
+  ['Euronews Deutsch','https://cdn-euronews.akamaized.net/live/eds/euronews-de/25027/index.m3u8','🇩🇪 Deutsch'],
+  ['Euronews Français','https://cdn-euronews.akamaized.net/live/eds/euronews-fr/25026/index.m3u8','🇫🇷 Français'],
+  ['Euronews Italiano','https://cdn-euronews.akamaized.net/live/eds/euronews-it/25085/index.m3u8','🇮🇹 Italiano'],
+  ['Euronews Português','https://cdn-euronews.akamaized.net/live/eds/euronews-pt/25040/index.m3u8','🇵🇹 Português'],
+  ['DW Russian','https://dwamdstream110.akamaized.net/hls/live/2017971/dwstream110/master.m3u8','🇷🇺 Русский'],
+  ['Euronews Russian','https://cdn-euronews.akamaized.net/live/eds/euronews-ru/25071/index.m3u8','🇷🇺 Русский']];
 const BUILTIN={
   jp:[
     ['NHK World-Japan (1080p)','https://masterpl.hls.nhkworld.jp/hls/w/live/smarttv.m3u8','News'],
@@ -462,7 +482,7 @@ async function countryChannels(code){
 async function load(url){
   const my=++loadSeq;
   if(url==='my://'){channels=mine.map(c=>({...c,mine:true}));render();return}
-  if(url.startsWith('builtin://')){channels=(BUILTIN[url.slice(10)]||[]).map(([name,u,group])=>({name,url:u,logo:'',group}));render();return}
+  if(url.startsWith('builtin://')){if(url==='builtin://learn')learnHint();channels=((url==='builtin://learn'?BUILTIN_LEARN:BUILTIN[url.slice(10)])||[]).map(([name,u,group])=>({name,url:u,logo:'',group}));render();return}
   if(url==='recent://'){channels=ls('recent',[]).map(c=>({...c,group:c.group||'اخیر'}));render();return}
   if(url==='lic://'){try{const r=await fetch(LICENSE_API+'/channels?token='+encodeURIComponent(ls('licToken','')));if(!r.ok)throw 0;channels=parseM3U(await r.text())}catch{channels=[]}render();return}
   $('list').innerHTML='<div class="now">در حال بارگذاری…</div>';
@@ -627,7 +647,7 @@ function renderSub(t,orig){const e=$('sub');e.innerHTML='<span></span>';
   if(both){
     const o=document.createElement('span');o.className='o';o.dir='auto';
     orig.split(/(\s+)/).forEach(w=>{if(/^\s*$/.test(w)){o.appendChild(document.createTextNode(w));return}
-      const x=document.createElement('span');x.className='w';x.textContent=w;x.onclick=ev=>{ev.stopPropagation();wordTip(w)};o.appendChild(x)});
+      const x=document.createElement('span');x.className='w';x.textContent=w;x.onclick=ev=>{ev.stopPropagation();wordTip(w,orig)};o.appendChild(x)});
     e.firstChild.appendChild(o);const tt=document.createElement('span');tt.className='t';tt.textContent=t;e.firstChild.appendChild(tt)}
   else e.firstChild.textContent=t;
   feedLine(orig||t,t)}
@@ -1157,7 +1177,7 @@ async function mvFetch(url){
   if(mvCache[url])return mvCache[url];
   let r=[];
   if(url==='my://')r=mine.map(c=>({...c}));
-  else if(url.startsWith('builtin://'))r=(BUILTIN[url.slice(10)]||[]).map(([name,u,group])=>({name,url:u,logo:'',group}));
+  else if(url.startsWith('builtin://'))r=((url==='builtin://learn'?BUILTIN_LEARN:BUILTIN[url.slice(10)])||[]).map(([name,u,group])=>({name,url:u,logo:'',group}));
   else if(url==='recent://')r=ls('recent',[]);
   else if(url==='persian://')r=await persianChannels();
   else if(url.startsWith('country://'))r=await countryChannels(url.slice(10));
@@ -1231,15 +1251,42 @@ $('kwBtn').onclick=()=>{const cur0=kwList().join('، ');const v=prompt('کلمه
 let learnOn=ls('learn',false);
 const learnUI=()=>$('learnBtn').textContent='🎓 زبان‌آموزی: '+(learnOn?'روشن':'خاموش');learnUI();
 $('learnBtn').onclick=()=>{learnOn=!learnOn;localStorage.setItem('learn',JSON.stringify(learnOn));localStorage.setItem('subShow',JSON.stringify(learnOn?'both':'tr'));try{subShowUI()}catch{}learnUI();if(learnOn)alert('حالا زیرنویس را روشن کن. متن اصلی بالا و ترجمه پایین نشان داده می‌شود؛ روی هر کلمه‌ی متن اصلی بزنی معنی‌اش می‌آید.')};
-async function wordTip(w){
+async function wordTip(w,ctx){
   const clean=w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,'');if(!clean)return;
   const tip=$('wtip');tip.style.display='block';tip.textContent=clean+' …';
   let m='';try{m=await trFa(clean)}catch{}
   tip.textContent='';const b=document.createElement('div');b.textContent=clean+'  ←  '+(m||'؟');tip.appendChild(b);
-  const sv=document.createElement('button');sv.textContent='⭐ ذخیره';sv.onclick=()=>{const L=ls('vocab',[]);if(!L.some(x=>x[0]===clean))L.unshift([clean,m]);localStorage.setItem('vocab',JSON.stringify(L.slice(0,500)));tip.style.display='none'};tip.appendChild(sv);
+  const sv=document.createElement('button');sv.textContent='⭐ ذخیره';sv.onclick=()=>{const L=ls('vocab',[]);if(!L.some(x=>x[0]===clean))L.unshift([clean,m,(ctx||'').slice(0,160),0,Date.now()]);localStorage.setItem('vocab',JSON.stringify(L.slice(0,500)));tip.style.display='none'};tip.appendChild(sv);
   const x=document.createElement('button');x.textContent='✖';x.onclick=()=>tip.style.display='none';tip.appendChild(x);
   clearTimeout(wordTip._t);wordTip._t=setTimeout(()=>tip.style.display='none',9000)}
-$('vocBtn').onclick=()=>{const L=ls('vocab',[]);alert(L.length?L.slice(0,60).map(x=>x[0]+' ← '+x[1]).join('\n'):'هنوز واژه‌ای ذخیره نکرده‌ای.')};
+function learnHint(){if(!learnOn){learnOn=true;localStorage.setItem('learn','true');localStorage.setItem('subShow','"both"');try{subShowUI()}catch{}learnUI();toast('🎓 حالت زبان‌آموزی روشن شد: زیرنویس را روشن کن و روی کلمه‌ها بزن')}}
+const BOX=[0,1,2,4,8,16];
+function openCards(){
+  const L=ls('vocab',[]);const now=Date.now();
+  const due=L.filter(x=>(x[4]||0)<=now);
+  let box=document.getElementById('fc');if(!box){box=document.createElement('div');box.id='fc';
+    box.style.cssText='position:fixed;inset:0;z-index:90;background:#0b1020f2;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;direction:rtl';document.body.appendChild(box)}
+  box.style.display='flex';
+  const close=document.createElement('button');
+  const draw=()=>{
+    box.textContent='';
+    const q=ls('vocab',[]).filter(x=>(x[4]||0)<=Date.now());
+    const btn=(t,f,c)=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='min-height:52px;border-radius:14px;padding:0 18px;font-size:16px;border:1px solid #ffffff55;background:'+(c||'#ffffff18')+';color:#fff';b.onclick=f;return b};
+    const row=(...a)=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:10px;flex-wrap:wrap;justify-content:center';a.forEach(x=>r.appendChild(x));return r};
+    const info=document.createElement('div');info.style.cssText='opacity:.75;font-size:14px';
+    if(!q.length){info.textContent=ls('vocab',[]).length?'🎉 امروز مرورت تمام شد. فردا دوباره بیا.':'هنوز واژه‌ای ذخیره نکرده‌ای. هنگام تماشا روی کلمه‌ی زیرنویس بزن و «⭐ ذخیره» را بزن.';box.append(info,btn('بستن',()=>box.style.display='none'));return}
+    const c=q[0];info.textContent='برای مرور امروز: '+q.length;
+    const w=document.createElement('div');w.style.cssText='font-size:34px;font-weight:700;direction:ltr';w.textContent=c[0];
+    const ctx=document.createElement('div');ctx.style.cssText='opacity:.7;font-size:15px;direction:ltr;max-width:90%';ctx.textContent=c[2]||'';
+    const ans=document.createElement('div');ans.style.cssText='font-size:26px;color:#7dd3fc;min-height:36px';
+    const act=document.createElement('div');
+    const sp=btn('🔊 تلفظ',()=>{try{const u=new SpeechSynthesisUtterance(c[0]);speechSynthesis.speak(u)}catch{}});
+    const set=(ok)=>{const L2=ls('vocab',[]);const i=L2.findIndex(x=>x[0]===c[0]);if(i<0)return;const b=ok?Math.min(5,(L2[i][3]||0)+1):0;L2[i][3]=b;L2[i][4]=Date.now()+BOX[b]*864e5;L2[i][2]=L2[i][2]||'';localStorage.setItem('vocab',JSON.stringify(L2));draw()};
+    const show=btn('نمایش معنی',()=>{ans.textContent=c[1]||'؟';act.textContent='';act.appendChild(row(btn('🔁 دوباره',()=>set(false),'#7f1d1d'),btn('✅ بلد بودم',()=>set(true),'#14532d')))},'#1e3a8a');
+    act.appendChild(show);
+    box.append(info,w,ctx,ans,row(sp),act,btn('بستن',()=>box.style.display='none'))};
+  draw()}
+$('vocBtn').onclick=openCards;
 // ---- رادیو (فقط صدا، کم‌مصرف) ----
 let radioOn=false;
 function setRadio(on){radioOn=on;$('vwrap').classList.toggle('radio',on);$('radBtn').textContent=on?'📺 تصویر':'🎧 رادیو';
