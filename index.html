@@ -854,10 +854,10 @@ const trRe={};
 function trFor(l){
   if(trRe[l])return trRe[l];const d=I18N[l];
   const keys=Object.keys(d).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
-  return trRe[l]=new RegExp('(?<![\\u0600-\\u06FF\\u200c])(?:'+keys.join('|')+')(?![\\u0600-\\u06FF\\u200c])','g')}
+  return trRe[l]=new RegExp('(^|[^\\u0600-\\u06FF\\u200c])('+keys.join('|')+')(?![\\u0600-\\u06FF\\u200c])','g')}
 function T(s){
   if(UIL==='fa'||typeof s!=='string'||!FAR.test(s))return s;
-  const d=I18N[UIL];return s.replace(trFor(UIL),m=>d[m]!==undefined?d[m]:m)}
+  const d=I18N[UIL];return s.replace(trFor(UIL),(m,pre,k)=>pre+(d[k]!==undefined?d[k]:k))}
 if(UIL!=='fa'){
   const _a=window.alert,_c=window.confirm,_p=window.prompt;
   window.alert=m=>_a.call(window,T(m));window.confirm=m=>_c.call(window,T(m));window.prompt=(m,d)=>_p.call(window,T(m),d);
@@ -1241,7 +1241,7 @@ function feedLine(o,tr){
 const _play=play;play=function(c,d){if(!d)TRN=[];return _play(c,d)};
 // ---- خلاصه ----
 function simpleSummary(text){ // روش ساده‌ی روی خود گوشی (بدون اینترنت/سرور): مهم‌ترین جمله‌ها
-  const S=text.split(/(?<=[.!?؟])\s+/).filter(x=>x.length>25);if(S.length<=3)return S.join('\n');
+  const S=text.replace(/([.!?؟])\s+/g,'$1\u0001').split('\u0001').filter(x=>x.length>25);if(S.length<=3)return S.join('\n');
   const f={};text.toLowerCase().split(/[^\p{L}]+/u).filter(w=>w.length>3).forEach(w=>f[w]=(f[w]||0)+1);
   const sc=S.map((x,i)=>[x.toLowerCase().split(/[^\p{L}]+/u).reduce((a,w)=>a+(f[w]||0),0)/Math.sqrt(x.length),i]);
   return sc.sort((a,b)=>b[0]-a[0]).slice(0,4).sort((a,b)=>a[1]-b[1]).map(x=>'• '+S[x[1]]).join('\n')}
