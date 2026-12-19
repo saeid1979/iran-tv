@@ -1791,13 +1791,14 @@ buildSources();
     if(!scr.classList.contains('on')){raf=0;return}
     if(tw){const t=Math.min(1,(performance.now()-tw.t0)/tw.d),e=1-Math.pow(1-t,3);lon0=tw.l0+tw.dl*e;lat0=tw.a0+tw.da*e;if(t>=1)tw=null}
     else if(auto){lon0+=.12}
-    else if(Math.abs(vel[0])+Math.abs(vel[1])>.01){lon0-=vel[0];lat0=Math.max(-80,Math.min(80,lat0+vel[1]));vel[0]*=.95;vel[1]*=.95}
+    else if(!drag&&!ptrs.size&&Math.abs(vel[0])+Math.abs(vel[1])>.01){lon0-=vel[0];lat0=Math.max(-85,Math.min(85,lat0+vel[1]));vel[0]*=.94;vel[1]*=.94}
     lon0=((lon0+540)%360)-180;draw();raf=requestAnimationFrame(frame)}
   function turnTo(lo,la){let dl=lo-lon0;dl=((dl+540)%360)-180;tw={t0:performance.now(),d:700,l0:lon0,dl,a0:lat0,da:Math.max(-60,Math.min(60,la))-lat0};auto=false}
   function pick(c,lo,la){sel=c;const m=MICRO.find(x=>x[0]===c);
     if(lo===undefined){if(m){lo=m[2];la=m[1]}else{const k=C.find(x=>x.c===c);if(k){let best=k.polys[0][0];for(const p of k.polys)if(p[0].length>best.length)best=p[0];let sx=0,sy=0;for(const q of best){sx+=q[0];sy+=q[1]}lo=sx/best.length;la=sy/best.length}}}
     if(lo!==undefined)turnTo(lo,la);
     const cd=$('gcard');cd.querySelector('.fl').textContent=flag(c);cd.querySelector('.nm').textContent=nameOf(c);cd.classList.add('on')}
+  window.__globe={st:()=>({lon0,lat0,R,zoom,w,h}),proj,inv};
   function openG(){scr.classList.add('on');size();if(!raf)raf=requestAnimationFrame(frame);auto=!sel}
   function closeG(){scr.classList.remove('on');$('gres').style.display='none'}
   function go(){if(!sel)return;let lc=sel.toLowerCase();if(lc==='gb')lc='uk';const u='country://'+lc;const s=$('src');
@@ -1810,9 +1811,13 @@ buildSources();
   cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);
     if(ptrs.size===2){const [a,b]=[...ptrs.values()];zoom=Math.max(.8,Math.min(3,z0*Math.hypot(a[0]-b[0],a[1]-b[1])/(pinch0||1)));return}
     if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)>6)drag.moved=true;
-    const k=90/(R*zoom);lon0-=dx*k*1;lat0=Math.max(-80,Math.min(80,lat0+dy*k));vel=[dx*k,-dy*k];drag.x=e.clientX;drag.y=e.clientY});
+    const now=performance.now(),dt=Math.max(8,now-(drag.pt||drag.t));
+    const ky=57.2958/(R*zoom),kx=ky/Math.max(.25,Math.cos(lat0*rad));
+    const ddx=dx*kx,ddy=dy*ky;lon0-=ddx;lat0=Math.max(-85,Math.min(85,lat0+ddy));
+    vel=[vel[0]*.5+ddx*(16.7/dt)*.5,vel[1]*.5+ddy*(16.7/dt)*.5];drag.pt=now;drag.x=e.clientX;drag.y=e.clientY});
   const up=e=>{const was=ptrs.has(e.pointerId);ptrs.delete(e.pointerId);if(!was)return;
     if(drag&&!drag.moved&&performance.now()-drag.t<500){const q=inv(e.clientX,e.clientY);if(q){const c=hit(q[0],q[1]);if(c)pick(c,q[0],q[1])}}
+    if(drag&&drag.moved&&performance.now()-(drag.pt||0)>90)vel=[0,0];
     drag=null};
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
   cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.8,Math.min(3,zoom*(e.deltaY<0?1.1:.9)))},{passive:false});
