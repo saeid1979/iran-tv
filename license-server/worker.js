@@ -162,7 +162,7 @@ async function admin(env, request, path) {
       for (const k of r.keys) {
         const l = await env.LIC.get(k.name, 'json');
         out.push({ key: k.name.slice(4), note: l.note, expires: l.expires, maxDevices: l.maxDevices,
-          devices: Object.entries(l.devices || {}).map(([id, d]) => ({ id: id.slice(0, 8), name: d.name, last: d.last })),
+          devices: Object.entries(l.devices || {}).map(([id, d]) => ({ id: id.slice(0, 8), name: d.name, last: d.last, ver: d.ver })),
           revoked: l.revoked });
       }
       cursor = r.list_complete ? undefined : r.cursor;
@@ -234,6 +234,7 @@ const ADMIN_HTML = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-
 <h2>🔑 JavidTv — مدیریت مجوز</h2>
 <div class="c"><input id="tk" type="password" placeholder="رمز مدیر (ADMIN_TOKEN)"><button onclick="init()">۱) ساخت/نمایش کلید امضا (فقط بار اول)</button><div id="pk"></div></div>
 <div class="c"><b>ساخت کلید جدید</b><input id="days" type="number" value="30" placeholder="روز"><input id="dev" type="number" value="1" placeholder="تعداد دستگاه"><input id="note" placeholder="یادداشت (اسم مشتری)"><button onclick="mk()">ساخت کلید</button><div id="nk"></div></div>
+<div class="c" id="onl">…</div>
 <div class="c"><b>کلیدها</b> <input id="sq" placeholder="جست‌وجو (کلید یا اسم مشتری)" oninput="ls()"><button onclick="ls()">بارگذاری لیست</button><div id="ls"></div></div>
 <div class="c"><b>اعلان نسخه‌ی جدید اپ</b><input id="av" placeholder="شماره‌ی نسخه، مثلاً 1.12"><input id="au" placeholder="آدرس دانلود APK (https://...)"><input id="an" placeholder="توضیح کوتاه (اختیاری)"><button onclick="svapp()">ذخیره و اعلام</button><button onclick="ldapp()">خواندن</button><div id="am"></div></div>
 <div class="c"><b>پیام فوری به همه‌ی مشتری‌ها</b><input id="mt" placeholder="متن پیام (خالی + ذخیره = حذف پیام)"><input id="mu" placeholder="لینک (اختیاری)"><input id="mh" type="number" value="48" placeholder="چند ساعت نمایش داده شود"><button onclick="svmsg()">ارسال</button> <span id="mm"></span></div>
@@ -245,6 +246,10 @@ async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'A
 async function init(){const j=await api('/admin/init',{});$('pk').innerHTML=j.ok?'کلید عمومی (برای من بفرست):<br><code style="word-break:break-all">'+j.publicKey+'</code>':'<span class=r>'+j.reason+'</span>'}
 async function mk(){const j=await api('/admin/create',{days:+$('days').value,maxDevices:+$('dev').value,note:$('note').value});$('nk').innerHTML=j.ok?'کلید: <code>'+j.key+'</code> تا '+new Date(j.expires).toLocaleDateString('fa-IR'):'<span class=r>'+j.reason+'</span>'}
 async function ls(){const j=await api('/admin/list');if(!j.ok){$('ls').innerHTML='<span class=r>'+j.reason+'</span>';return}
+const NOW=Date.now(),ON=30*60*1000,ago=t=>{if(!t)return'—';const m=Math.round((NOW-t)/60000);return m<2?'همین الان':m<60?m+' دقیقه پیش':m<1440?Math.round(m/60)+' ساعت پیش':Math.round(m/1440)+' روز پیش'};
+const onl=[];j.items.forEach(x=>x.devices.forEach(d=>{if(d.last&&NOW-d.last<ON)onl.push({k:x.key,note:x.note,d})}));
+const E2=v=>String(v==null?'':v).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+$('onl').innerHTML='<b>🟢 آنلاین در ۳۰ دقیقه‌ی اخیر: '+onl.length+' دستگاه</b> <small>(از '+j.items.length+' کلید؛ مجموع دستگاه‌های ثبت‌شده: '+j.items.reduce((a,x)=>a+x.devices.length,0)+')</small>'+(onl.length?'<table><tr><th>مشتری/کلید</th><th>دستگاه</th><th>نسخه</th><th>آخرین فعالیت</th></tr>'+onl.map(o=>'<tr><td>'+E2(o.note||o.k)+'</td><td>'+E2(o.d.name||o.d.id)+'</td><td>'+E2(o.d.ver||'')+'</td><td>'+ago(o.d.last)+'</td></tr>').join('')+'</table>':'');
 $('ls').innerHTML='<table><tr><th>کلید</th><th>یادداشت</th><th>انقضا</th><th>دستگاه</th><th>آخرین استفاده</th><th></th></tr>'+j.items.filter(x=>!$('sq').value||(x.key+' '+(x.note||'')).toLowerCase().includes($('sq').value.toLowerCase())).map(x=>'<tr><td><code>'+x.key+'</code></td><td>'+(x.note||'')+'</td><td>'+new Date(x.expires).toLocaleDateString('fa-IR')+(x.revoked?' <span class=r>لغو</span>':'')+'</td><td>'+x.devices.length+'/'+x.maxDevices+'</td><td>'+(x.devices.reduce((m,d)=>Math.max(m,d.last||0),0)?new Date(x.devices.reduce((m,d)=>Math.max(m,d.last||0),0)).toLocaleString('fa-IR'):'—')+'</td><td><button onclick="act(\\'revoke\\',\\''+x.key+'\\','+(!x.revoked)+')">'+(x.revoked?'فعال':'لغو')+'</button><button onclick="act(\\'extend\\',\\''+x.key+'\\')">+۳۰ روز</button><button onclick="act(\\'maxdev\\',\\''+x.key+'\\')">ظرفیت…</button><button onclick="act(\\'reset\\',\\''+x.key+'\\')">ریست دستگاه‌ها</button></td></tr>').join('')+'</table>'}
 async function act(a,k,v){let n=3;if(a==='maxdev'){const r=prompt('ظرفیت دستگاه (۱ تا ۱۰):','10');if(r===null)return;n=+r||3}await api('/admin/'+a,{key:k,revoked:v,days:30,n});ls()}
 async function ldapp(){const j=await api('/admin/app');const a=j.app||{};$('av').value=a.version||'';$('au').value=a.url||'';$('an').value=a.notes||'';$('am').textContent=a.version?'نسخه‌ی فعلی اعلام‌شده: '+a.version:'چیزی ثبت نشده'}
@@ -321,6 +326,20 @@ async function aiTts(env, body, ctx) {
   const res = new Response(buf, { status: 200, headers: { 'content-type': 'audio/mpeg', 'cache-control': 'public, max-age=2592000', 'access-control-allow-origin': '*' } });
   if (ctx && ctx.waitUntil) ctx.waitUntil(caches.default.put(ck, res.clone()));
   return res;
+}
+
+// «آنلاین الان»: ضربان سبک؛ برای صرفه‌جویی در سهمیه‌ی نوشتن KV فقط اگر آخرین ثبت قدیمی‌تر از ۱۰ دقیقه باشد می‌نویسد
+async function ping(env, body) {
+  const a = await authToken(env, body.token);
+  if (a.err) return a.err;
+  const d = a.l.devices[a.t.device];
+  const now = Date.now();
+  const ver = String(body.v || '').slice(0, 12);
+  if (!d.last || now - d.last > 10 * 60 * 1000 || (ver && d.ver !== ver)) {
+    d.last = now; if (ver) d.ver = ver;
+    await putLic(env, a.t.key, a.l);
+  }
+  return json({ ok: true });
 }
 
 // ---------- ابزارهای مشترک برای درخواست‌های دارای توکن ----------
@@ -423,6 +442,7 @@ export default {
       if (path.startsWith('/admin/')) return await admin(env, request, path);
       if (path === '/activate' && request.method === 'POST') return await activate(env, await request.json().catch(() => ({})));
       if (path === '/check' && request.method === 'POST') return await check(env, await request.json().catch(() => ({})));
+      if (path === '/ping' && request.method === 'POST') return await ping(env, await request.json().catch(() => ({})));
       if (path === '/ai/tts' && request.method === 'POST') return await aiTts(env, await request.json().catch(() => ({})), ctx);
       if (path === '/ai/stt' && request.method === 'POST') return await aiStt(env, await request.json().catch(() => ({})));
       if (path === '/sync' && request.method === 'POST') return await sync(env, await request.json().catch(() => ({})));

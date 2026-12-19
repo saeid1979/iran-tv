@@ -940,6 +940,9 @@ async function licRefresh(){
     JavidAndroid.clearToken();localStorage.removeItem('licToken');licShow(j.reason||'مجوز معتبر نیست')
   }catch{/* بدون اینترنت: تا پایان مهلت توکن کار می‌کند */}
   return false}
+let pingT=0;
+async function licPing(){try{const t=ls('licToken','');if(!t||!LICENSE_API||document.hidden)return;await licPost('/ping',{token:t,v:(typeof JavidAndroid!=='undefined'&&JavidAndroid.appVersion)?JavidAndroid.appVersion():''})}catch{}}
+function licPingStart(){if(pingT||!APP)return;pingT=setInterval(licPing,10*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)licPing()});licPing()}
 async function licBoot(){
   if(!licOn())return;
   if(!LICENSE_API){licShow('سرور مجوز تنظیم نشده است.');return}
@@ -958,7 +961,7 @@ $('licBtn').onclick=async()=>{
     else $('licMsg').textContent=j.reason||'فعال‌سازی ناموفق بود'
   }catch{$('licMsg').textContent='اتصال به سرور مجوز برقرار نشد. اینترنت را چک کن.'}
 };
-licBoot();
+licBoot();try{if(licOn())licPingStart()}catch{}
 
 // ---- اپ: ادامه‌ی پخش در پس‌زمینه / تصویر در تصویر / از سرگیری آخرین کانال ----
 window.__pip=on=>document.body.classList.toggle('pip',!!on);
